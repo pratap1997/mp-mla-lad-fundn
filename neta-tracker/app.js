@@ -39,6 +39,7 @@ let nevaQuestions = null;
 let nevaQuestionsPromise = null;
 let activeProfileScope = 'UP';
 let modalQChart = null;
+let modalFundChart = null;
 let nevaYearChart = null;
 let nevaTypeChart = null;
 let nevaTopChart = null;
@@ -286,6 +287,13 @@ function renderWholesomeModal({ titleText, vs, myneta, neva, ladRows, fallbackDi
   const constituency = vs ? `${vs.ac_name_en} (${vs.ac_name_hi})` : (myneta?.['Constituency'] || neva?.constituency_hi || '—');
   const searchQuery = encodeURIComponent(`${neva?.name_en || vs?.mla_name_en || myneta?.['Candidate'] || titleText} ${constituency} MLA MP`);
 
+  const totAlloc = (ladRows || []).reduce((s, r) => s + num(r['Allocated Funds (Lakhs)']), 0);
+  const totSpent = (ladRows || []).reduce((s, r) => s + num(r['Expenditure (Lakhs)']), 0);
+  const utilPct = totAlloc > 0 ? `${((totSpent / totAlloc) * 100).toFixed(1)}%` : '—';
+  const qTotal = neva ? Number(neva.q_total_18 || 0) : null;
+  const nTotal = neva ? Number(neva.notices_18 || 0) : null;
+  const cases = myneta ? Number(myneta['Criminal Cases'] || 0) : null;
+
   let yearData = {};
   if (neva?.q_by_year_json) {
     try { yearData = JSON.parse(neva.q_by_year_json); } catch {}
@@ -296,72 +304,130 @@ function renderWholesomeModal({ titleText, vs, myneta, neva, ladRows, fallbackDi
     <div class="profile-hero">
       ${neva?.photo_url ? `<img src="${neva.photo_url}" alt="${displayName}" class="profile-photo" loading="lazy" />` : ''}
       <div class="profile-meta">
-        <div><strong>Constituency:</strong> ${constituency} &bull; <strong>District:</strong> ${district}</div>
-        <div><strong>Party:</strong> ${party} &bull; <strong>House:</strong> ${fallbackHouse || (vs ? 'Vidhan Sabha' : '—')}</div>
+        <div style="font-size:.9rem;font-weight:700;color:var(--color-text)">${constituency}</div>
+        <div style="font-size:.82rem;color:var(--color-text-secondary)">District: ${district} &nbsp;|&nbsp; Party: ${party} &nbsp;|&nbsp; ${fallbackHouse || (vs ? 'Vidhan Sabha' : 'Legislature')}</div>
         <div class="profile-links">
-          ${vs?.profile_url ? `<a href="${vs.profile_url}" target="_blank" rel="noopener noreferrer" class="profile-link-pill">Vidhan Sabha Bio &rarr;</a>` : ''}
-          ${neva?.neva_url ? `<a href="${neva.neva_url}" target="_blank" rel="noopener noreferrer" class="profile-link-pill">UP NeVA Profile &rarr;</a>` : ''}
-          ${myneta?.['MyNeta URL'] ? `<a href="${myneta['MyNeta URL']}" target="_blank" rel="noopener noreferrer" class="profile-link-pill">MyNeta Affidavit &rarr;</a>` : ''}
-          <a href="https://x.com/search?q=${searchQuery}" target="_blank" rel="noopener noreferrer" class="profile-link-pill">X / Twitter &rarr;</a>
-          <a href="https://news.google.com/search?q=${searchQuery}" target="_blank" rel="noopener noreferrer" class="profile-link-pill">News &rarr;</a>
+          ${vs?.profile_url ? `<a href="${vs.profile_url}" target="_blank" rel="noopener noreferrer" class="profile-link-pill">Vidhan Sabha Bio</a>` : ''}
+          ${neva?.neva_url ? `<a href="${neva.neva_url}" target="_blank" rel="noopener noreferrer" class="profile-link-pill">UP NeVA</a>` : ''}
+          ${myneta?.['MyNeta URL'] ? `<a href="${myneta['MyNeta URL']}" target="_blank" rel="noopener noreferrer" class="profile-link-pill">MyNeta Affidavit</a>` : ''}
+          <a href="https://x.com/search?q=${searchQuery}" target="_blank" rel="noopener noreferrer" class="profile-link-pill">X / Twitter</a>
+          <a href="https://news.google.com/search?q=${searchQuery}" target="_blank" rel="noopener noreferrer" class="profile-link-pill">News</a>
         </div>
       </div>
     </div>
 
-    ${(neva || vs) ? `<div class="graphify-node">
-      <strong>Background &amp; Personal Data:</strong>
-      ${neva?.father_name ? `<strong>Father:</strong> ${neva.father_name} &bull; ` : ''}
-      <strong>DOB:</strong> ${neva?.dob || vs?.dob || '—'} &bull;
-      ${neva?.birthplace ? `<strong>Birthplace:</strong> ${neva.birthplace} &bull; ` : ''}
-      ${neva?.caste_category ? `<strong>Category:</strong> ${neva.caste_category} &bull; ` : ''}
-      <strong>Education:</strong> ${myneta?.['Education'] || neva?.education || '—'}
-      ${(neva?.phone || vs?.phone) ? ` &bull; <strong>Phone:</strong> ${neva?.phone || vs?.phone}` : ''}
-      ${(neva?.email || vs?.email) ? ` &bull; <strong>Email:</strong> ${neva?.email || vs?.email}` : ''}
-      ${neva?.interests ? `<div style="margin-top:.3rem;color:var(--color-text-secondary)"><strong>Interests:</strong> ${neva.interests}</div>` : ''}
-    </div>` : ''}
-
-    ${myneta ? `<div class="graphify-node">
-      <strong>MyNeta Election &amp; Affidavit Summary:</strong>
-      ${myneta['Candidate']} (${myneta['Party']}) &bull;
-      <strong>Criminal Cases:</strong> <span style="font-weight:700;color:${Number(myneta['Criminal Cases']) > 0 ? 'var(--color-danger)' : 'var(--color-success)'}">${myneta['Criminal Cases']}</span> &bull;
-      <strong>Assets:</strong> ${myneta['Assets Display'] || '—'} &bull;
-      <strong>Liabilities:</strong> ${myneta['Liabilities Display'] || '—'}
-    </div>` : ''}
-
-    ${neva ? `<div class="graphify-node">
-      <strong>Assembly Activeness (18th Vidhan Sabha — UP NeVA):</strong>
-      <div class="kpi-chips" style="margin:.5rem 0">
-        <div class="kpi-chip"><div class="kpi-chip-val">${neva.q_total_18}</div><div class="kpi-chip-lbl">Total Questions</div></div>
-        <div class="kpi-chip"><div class="kpi-chip-val">${neva.q_starred_18}</div><div class="kpi-chip-lbl">Starred (तारांकित)</div></div>
-        <div class="kpi-chip"><div class="kpi-chip-val">${neva.q_unstarred_18}</div><div class="kpi-chip-lbl">Unstarred (अतारांकित)</div></div>
-        <div class="kpi-chip"><div class="kpi-chip-val">${neva.q_short_18}</div><div class="kpi-chip-lbl">Short Notice</div></div>
-        <div class="kpi-chip"><div class="kpi-chip-val">${neva.notices_18}</div><div class="kpi-chip-lbl">Notices Raised</div></div>
-        <div class="kpi-chip"><div class="kpi-chip-val">${neva.committees_18}</div><div class="kpi-chip-lbl">Committees</div></div>
+    <div class="modal-snapshot">
+      <div class="modal-snap-cell">
+        <span class="modal-snap-val">${ladRows?.length ? `₹${fmt(totSpent)}L` : '—'}</span>
+        <span class="modal-snap-lbl">LAD Spent (${utilPct})</span>
       </div>
-      ${years.length ? `<div class="modal-chart-wrap"><canvas id="modal-q-chart"></canvas></div>` : ''}
-      <div id="modal-q-list" style="margin-top:.6rem"><span class="spinner"></span> Loading asked questions...</div>
-    </div>` : ''}
+      <div class="modal-snap-cell">
+        <span class="modal-snap-val">${neva ? `${qTotal} Q / ${nTotal} N` : '—'}</span>
+        <span class="modal-snap-lbl">Questions / Notices</span>
+      </div>
+      <div class="modal-snap-cell">
+        <span class="modal-snap-val">${myneta?.['Assets Display'] || '—'}</span>
+        <span class="modal-snap-lbl">Declared Assets</span>
+      </div>
+      <div class="modal-snap-cell">
+        <span class="modal-snap-val" style="color:${cases !== null ? (cases > 0 ? 'var(--color-danger)' : 'var(--color-success)') : 'var(--color-text)'}">${cases !== null ? cases : '—'}</span>
+        <span class="modal-snap-lbl">Criminal Cases</span>
+      </div>
+    </div>
 
-    ${ladRows?.length ? `<div class="table-wrap">
-      <table class="data-table">
-        <thead>
-          <tr><th>Year</th><th class="num">Allocated (L)</th><th class="num">Sanctioned (L)</th><th class="num">Spent (L)</th><th class="num">Remaining (L)</th></tr>
-        </thead>
-        <tbody>
-          ${ladRows.map(h => `<tr>
-            <td>${h['Year Label'] || h['Financial Year'] || ''}</td>
-            <td class="num">₹${fmt(h['Allocated Funds (Lakhs)'])}</td>
-            <td class="num">₹${fmt(h['Sanctioned Amount (Lakhs)'])}</td>
-            <td class="num">₹${fmt(h['Expenditure (Lakhs)'])}</td>
-            <td class="num">₹${fmt(h['Remaining Balance (Lakhs)'])}</td>
-          </tr>`).join('')}
-        </tbody>
-      </table>
-    </div>` : ''}
-    <p><a href="https://github.com/pratap1997/mp-mla-lad-fundn/tree/main/Portal_Documents" target="_blank" rel="noopener noreferrer" style="color:var(--color-primary);font-weight:600">Browse Official DPR PDFs &amp; Guidelines on GitHub &rarr;</a></p>
+    <div class="modal-tabs" role="tablist">
+      <button type="button" class="modal-tab is-active" data-mtab="funds" role="tab" aria-selected="true">Funds &amp; Overview</button>
+      <button type="button" class="modal-tab" data-mtab="activeness" role="tab" aria-selected="false">Activeness (${neva ? qTotal + nTotal : 0})</button>
+      <button type="button" class="modal-tab" data-mtab="bio" role="tab" aria-selected="false">Bio &amp; Affidavit</button>
+    </div>
+
+    <div class="modal-pane" data-mpane="funds">
+      ${ladRows?.length ? `
+        <div class="modal-chart-wrap" style="margin-bottom:.75rem"><canvas id="modal-fund-chart" aria-label="Year-wise LAD fund allocation vs expenditure"></canvas></div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr><th>Year</th><th class="num">Allocated (L)</th><th class="num">Sanctioned (L)</th><th class="num">Spent (L)</th><th class="num">Remaining (L)</th></tr>
+            </thead>
+            <tbody>
+              ${ladRows.map(h => `<tr>
+                <td>${h['Year Label'] || h['Financial Year'] || ''}</td>
+                <td class="num">₹${fmt(h['Allocated Funds (Lakhs)'])}</td>
+                <td class="num">₹${fmt(h['Sanctioned Amount (Lakhs)'])}</td>
+                <td class="num">₹${fmt(h['Expenditure (Lakhs)'])}</td>
+                <td class="num">₹${fmt(h['Remaining Balance (Lakhs)'])}</td>
+              </tr>`).join('')}
+            </tbody>
+          </table>
+        </div>
+        <p style="margin-top:.6rem"><a href="https://github.com/pratap1997/mp-mla-lad-fundn/tree/main/Portal_Documents" target="_blank" rel="noopener noreferrer" style="color:var(--color-primary);font-weight:600">Browse Official DPR PDFs on GitHub &rarr;</a></p>
+      ` : '<div style="color:var(--color-text-muted);padding:.75rem 0">Year-wise MLA-LAD fund table is available for UP Assembly MLAs and MLCs.</div>'}
+    </div>
+
+    <div class="modal-pane" data-mpane="activeness" hidden>
+      ${neva ? `
+        <div class="kpi-chips" style="margin-bottom:.75rem">
+          <div class="kpi-chip"><div class="kpi-chip-val">${neva.q_total_18}</div><div class="kpi-chip-lbl">Questions</div></div>
+          <div class="kpi-chip"><div class="kpi-chip-val">${neva.q_starred_18} / ${neva.q_unstarred_18}</div><div class="kpi-chip-lbl">Starred / Unstarred</div></div>
+          <div class="kpi-chip"><div class="kpi-chip-val">${neva.notices_18}</div><div class="kpi-chip-lbl">Notices Raised</div></div>
+          <div class="kpi-chip"><div class="kpi-chip-val">${neva.committees_18}</div><div class="kpi-chip-lbl">Committees</div></div>
+        </div>
+        ${years.length ? `<div class="modal-chart-wrap" style="margin-bottom:.75rem"><canvas id="modal-q-chart" aria-label="Questions asked by year"></canvas></div>` : ''}
+        <div id="modal-q-list"><span class="spinner"></span> Loading asked questions…</div>
+      ` : '<div style="color:var(--color-text-muted);padding:.75rem 0">NeVA Assembly activeness data is available for 18th UP Vidhan Sabha MLAs.</div>'}
+    </div>
+
+    <div class="modal-pane" data-mpane="bio" hidden>
+      <div class="kv-grid">
+        <div class="kv-item"><span class="kv-lbl">Father / Husband</span><span class="kv-val">${neva?.father_name || '—'}</span></div>
+        <div class="kv-item"><span class="kv-lbl">Date of Birth</span><span class="kv-val">${neva?.dob || vs?.dob || '—'}</span></div>
+        <div class="kv-item"><span class="kv-lbl">Birthplace</span><span class="kv-val">${neva?.birthplace || '—'}</span></div>
+        <div class="kv-item"><span class="kv-lbl">Category</span><span class="kv-val">${neva?.caste_category || '—'}</span></div>
+        <div class="kv-item"><span class="kv-lbl">Education</span><span class="kv-val">${myneta?.['Education'] || neva?.education || '—'}</span></div>
+        <div class="kv-item"><span class="kv-lbl">Phone</span><span class="kv-val">${neva?.phone || vs?.phone || '—'}</span></div>
+        <div class="kv-item"><span class="kv-lbl">Email</span><span class="kv-val">${neva?.email || vs?.email || '—'}</span></div>
+        <div class="kv-item"><span class="kv-lbl">Declared Assets</span><span class="kv-val">${myneta?.['Assets Display'] || '—'}</span></div>
+        <div class="kv-item"><span class="kv-lbl">Liabilities</span><span class="kv-val">${myneta?.['Liabilities Display'] || '—'}</span></div>
+        <div class="kv-item"><span class="kv-lbl">Criminal Cases</span><span class="kv-val">${cases !== null ? cases : '—'}</span></div>
+      </div>
+      ${neva?.interests ? `<div class="kv-grid" style="margin-top:.65rem"><div class="kv-item"><span class="kv-lbl">Interests &amp; Public Focus</span><span class="kv-val" style="font-weight:500">${neva.interests}</span></div></div>` : ''}
+    </div>
   `;
   modal.hidden = false;
 
+  // Tab switching
+  body.querySelectorAll('.modal-tab').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const target = btn.getAttribute('data-mtab');
+      body.querySelectorAll('.modal-tab').forEach(b => {
+        const active = b === btn;
+        b.classList.toggle('is-active', active);
+        b.setAttribute('aria-selected', String(active));
+      });
+      body.querySelectorAll('.modal-pane').forEach(p => {
+        p.hidden = p.getAttribute('data-mpane') !== target;
+      });
+    });
+  });
+
+  // Fund Chart
+  modalFundChart?.destroy();
+  const fCanvas = document.getElementById('modal-fund-chart');
+  if (fCanvas && ladRows?.length) {
+    modalFundChart = new Chart(fCanvas, {
+      type: 'bar',
+      data: {
+        labels: ladRows.map(h => h['Year Label'] || h['Financial Year'] || ''),
+        datasets: [
+          { label: 'Allocated (L)', data: ladRows.map(h => num(h['Allocated Funds (Lakhs)'])), backgroundColor: '#16428c' },
+          { label: 'Spent (L)', data: ladRows.map(h => num(h['Expenditure (Lakhs)'])), backgroundColor: '#047857' },
+        ],
+      },
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } } },
+    });
+  }
+
+  // Questions Chart
   modalQChart?.destroy();
   const qCanvas = document.getElementById('modal-q-chart');
   if (qCanvas && years.length) {
@@ -369,7 +435,7 @@ function renderWholesomeModal({ titleText, vs, myneta, neva, ladRows, fallbackDi
       type: 'bar',
       data: {
         labels: years,
-        datasets: [{ label: 'Questions Asked', data: years.map(y => yearData[y] || 0), backgroundColor: '#1a4fa0' }],
+        datasets: [{ label: 'Questions Asked', data: years.map(y => yearData[y] || 0), backgroundColor: '#16428c' }],
       },
       options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } },
     });
@@ -381,11 +447,10 @@ function renderWholesomeModal({ titleText, vs, myneta, neva, ladRows, fallbackDi
       if (!box) return;
       const mine = allQ.filter(q => String(q.member_id) === String(neva.member_id));
       if (!mine.length) {
-        box.innerHTML = '<div style="color:var(--color-text-muted);font-size:.8rem">No questions recorded in 18th Assembly NeVA portal.</div>';
+        box.innerHTML = `<div style="color:var(--color-text-muted);font-size:.82rem">0 questions recorded in 18th Assembly NeVA portal (${neva.notices_18} notices raised).</div>`;
         return;
       }
       box.innerHTML = `
-        <div style="font-weight:600;margin-bottom:.35rem">Questions Asked (${mine.length})</div>
         <div class="q-list-wrap">
           <table class="data-table">
             <thead><tr><th>Date</th><th>Type</th><th>Minister</th><th>Subject</th></tr></thead>
@@ -880,7 +945,7 @@ function renderUnifiedCard(constKey) {
   if (!card) return;
   if (!constKey) { card.hidden = true; return; }
 
-  const norm = s => (s || '').toLowerCase().replace(/\s*\(sc\)|\s*\(st\)/g, '').replace(/[^a-z0-9]/g, '');
+  const norm = normConst;
   const target = norm(constKey);
 
   const vs = activeProfileScope === 'UP' ? upVidhanData.find(u => norm(u.ac_name_en) === target) : null;
@@ -964,7 +1029,7 @@ function renderUnifiedCard(constKey) {
 
 function findVidhanMatch(rawName, myneta) {
   if (!upVidhanData.length) return null;
-  const norm = s => (s || '').toLowerCase().replace(/\s*\(sc\)|\s*\(st\)/g, '').replace(/[^a-z0-9]/g, '');
+  const norm = normConst;
   if (myneta && myneta['Constituency']) {
     const c = norm(myneta['Constituency']);
     const hit = upVidhanData.find(u => norm(u.ac_name_en) === c);
@@ -979,7 +1044,7 @@ function findVidhanMatch(rawName, myneta) {
 }
 
 function openProfileModal(constKey, scope) {
-  const norm = s => (s || '').toLowerCase().replace(/\s*\(sc\)|\s*\(st\)/g, '').replace(/[^a-z0-9]/g, '');
+  const norm = normConst;
   const target = norm(constKey);
   const vs = scope === 'UP' ? upVidhanData.find(u => norm(u.ac_name_en) === target) : null;
   const mn = (mynetaData[scope] || []).find(m => norm(m['Constituency']) === target);
@@ -1031,7 +1096,7 @@ function renderProfiles() {
     return;
   }
 
-  const norm = s => (s || '').toLowerCase().replace(/\s*\(sc\)|\s*\(st\)/g, '').replace(/[^a-z0-9]/g, '');
+  const norm = normConst;
   const slice = rows.slice(0, 120);
   tbody.innerHTML = slice.map(r => {
     const cases = parseInt(r['Criminal Cases'] || 0, 10) || 0;
@@ -1174,7 +1239,7 @@ function renderActivenessSection() {
 
 // ── Homepage India Constituency Map (Lok Sabha & Vidhan Sabha) ─
 function normConst(s) {
-  return (s || '').toLowerCase().replace(/\s*\(sc\)|\s*\(st\)/g, '').replace(/[^a-z0-9]/g, '');
+  return (s || '').toLowerCase().replace(/^\d+[-\s]*/, '').replace(/\s*\(sc\)|\s*\(st\)/g, '').replace(/[^a-z0-9]/g, '');
 }
 
 function initIndiaMap() {
