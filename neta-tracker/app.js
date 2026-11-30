@@ -30,7 +30,14 @@ let activeMapState = 'ALL';
 let geoCache = { states: null, up: null, raj: null, mp: null };
 let mynetaData = { UP: [], RAJ: [], LS: [] };
 let upVidhanData = [];
+let nevaActiveness = [];
+let nevaQuestions = null;
+let nevaQuestionsPromise = null;
 let activeProfileScope = 'UP';
+let modalQChart = null;
+let nevaYearChart = null;
+let nevaTypeChart = null;
+let nevaTopChart = null;
 
 // ── Helpers ─────────────────────────────────────────────────
 function fmt(v) {
@@ -218,44 +225,126 @@ function renderPagination() {
   document.getElementById('table-meta')?.after(wrap);
 }
 
-// ── MLA Detail Modal ────────────────────────────────────────
-function openMlaModal(row) {
+// ── Wholesome MLA / MP Detail Modal ─────────────────────────
+function loadNevaQuestions() {
+  if (nevaQuestions) return Promise.resolve(nevaQuestions);
+  if (nevaQuestionsPromise) return nevaQuestionsPromise;
+  const base = import.meta.env.BASE_URL || '/';
+  nevaQuestionsPromise = fetchCSV(`${base}data/UP_NeVA_Questions_18.csv`).then(rows => {
+    nevaQuestions = rows;
+    return rows;
+  });
+  return nevaQuestionsPromise;
+}
+
+function stripHon(s) {
+  return (s || '').replace(/^(श्री|श्रीमती|सुश्री|डॉ\.|कु\.|प्रो\.|चौधरी|ठाकुर|सैय्यद|मोहम्मद|हाजी)\s+/g, '').trim().toLowerCase();
+}
+
+function findNevaMatch(rawName, vs, myneta) {
+  if (!nevaActiveness.length) return null;
+  if (vs && vs.ac_name_hi) {
+    const ac = vs.ac_name_hi.trim();
+    const hit = nevaActiveness.find(n => (n.constituency_hi || '').trim() === ac);
+    if (hit) return hit;
+  }
+  if (vs && vs.mla_name_en) {
+    const en = vs.mla_name_en.toLowerCase().trim();
+    const hit = nevaActiveness.find(n => (n.name_en || '').toLowerCase().trim() === en);
+    if (hit) return hit;
+  }
+  if (myneta && myneta['Candidate']) {
+    const cand = myneta['Candidate'].toLowerCase().trim();
+    const hit = nevaActiveness.find(n => (n.name_en || '').toLowerCase().trim() === cand);
+    if (hit) return hit;
+  }
+  const clean = (rawName || '').toLowerCase();
+  return nevaActiveness.find(n => {
+    const ac = (n.constituency_hi || '').trim().toLowerCase();
+    const nm = stripHon(n.name_hi);
+    return (ac && clean.includes(ac)) || (nm && clean.includes(nm));
+  }) || null;
+}
+
+function renderWholesomeModal({ titleText, vs, myneta, neva, ladRows, fallbackDistrict, fallbackHouse }) {
   const modal = document.getElementById('mla-modal');
   const title = document.getElementById('modal-title');
   const body = document.getElementById('modal-body');
   if (!modal || !title || !body) return;
 
-  const rawName = row['MLA Name & Constituency'] || '';
-  const cleanName = mlaSplit(rawName);
-  const history = allRows.filter(r => r['MLA Name & Constituency'] === rawName);
-  const myneta = findMyNetaMatch(rawName);
-  const vs = findVidhanMatch(rawName, myneta);
+  const displayName = neva?.name_en
+    ? `${neva.name_en} (${neva.name_hi || vs?.mla_name_hi || ''})`
+    : (vs ? `${vs.mla_name_en} (${vs.mla_name_hi})` : (myneta ? myneta['Candidate'] : titleText));
+  title.textContent = displayName;
 
-  title.textContent = vs ? `${vs.mla_name_en} (${vs.mla_name_hi})` : cleanName;
+  const district = fallbackDistrict || vs?.district_en || '—';
+  const party = vs?.party_short || vs?.party_en || neva?.party_hi || myneta?.['Party'] || '—';
+  const constituency = vs ? `${vs.ac_name_en} (${vs.ac_name_hi})` : (myneta?.['Constituency'] || neva?.constituency_hi || '—');
+  const searchQuery = encodeURIComponent(`${neva?.name_en || vs?.mla_name_en || myneta?.['Candidate'] || titleText} ${constituency} MLA MP`);
+
+  let yearData = {};
+  if (neva?.q_by_year_json) {
+    try { yearData = JSON.parse(neva.q_by_year_json); } catch {}
+  }
+  const years = Object.keys(yearData).filter(y => y !== 'Unknown').sort();
+
   body.innerHTML = `
-    <p><strong>District:</strong> ${row['Nodal District'] || vs?.district_en || '—'} | <strong>House:</strong> ${row['House'] || '—'}</p>
-    ${vs ? `<div class="graphify-node">
-      <strong>UP Vidhan Sabha Official Info:</strong> ${vs.ac_name_en} (${vs.ac_name_hi}) &bull;
-      <strong>Party:</strong> ${vs.party_short || vs.party_en} &bull;
-      <strong>Gender:</strong> ${vs.gender || '—'} &bull; <strong>DOB:</strong> ${vs.dob || '—'}
-      ${vs.phone ? ` &bull; <strong>Phone:</strong> ${vs.phone}` : ''}
-      &bull; <a href="${vs.profile_url}" target="_blank" rel="noopener noreferrer" style="color:var(--color-primary);font-weight:600">Vidhan Sabha Profile &rarr;</a>
+    <div class="profile-hero">
+      ${neva?.photo_url ? `<img src="${neva.photo_url}" alt="${displayName}" class="profile-photo" loading="lazy" />` : ''}
+      <div class="profile-meta">
+        <div><strong>Constituency:</strong> ${constituency} &bull; <strong>District:</strong> ${district}</div>
+        <div><strong>Party:</strong> ${party} &bull; <strong>House:</strong> ${fallbackHouse || (vs ? 'Vidhan Sabha' : '—')}</div>
+        <div class="profile-links">
+          ${vs?.profile_url ? `<a href="${vs.profile_url}" target="_blank" rel="noopener noreferrer" class="profile-link-pill">Vidhan Sabha Bio &rarr;</a>` : ''}
+          ${neva?.neva_url ? `<a href="${neva.neva_url}" target="_blank" rel="noopener noreferrer" class="profile-link-pill">UP NeVA Profile &rarr;</a>` : ''}
+          ${myneta?.['MyNeta URL'] ? `<a href="${myneta['MyNeta URL']}" target="_blank" rel="noopener noreferrer" class="profile-link-pill">MyNeta Affidavit &rarr;</a>` : ''}
+          <a href="https://x.com/search?q=${searchQuery}" target="_blank" rel="noopener noreferrer" class="profile-link-pill">X / Twitter &rarr;</a>
+          <a href="https://news.google.com/search?q=${searchQuery}" target="_blank" rel="noopener noreferrer" class="profile-link-pill">News &rarr;</a>
+        </div>
+      </div>
+    </div>
+
+    ${(neva || vs) ? `<div class="graphify-node">
+      <strong>Background &amp; Personal Data:</strong>
+      ${neva?.father_name ? `<strong>Father:</strong> ${neva.father_name} &bull; ` : ''}
+      <strong>DOB:</strong> ${neva?.dob || vs?.dob || '—'} &bull;
+      ${neva?.birthplace ? `<strong>Birthplace:</strong> ${neva.birthplace} &bull; ` : ''}
+      ${neva?.caste_category ? `<strong>Category:</strong> ${neva.caste_category} &bull; ` : ''}
+      <strong>Education:</strong> ${myneta?.['Education'] || neva?.education || '—'}
+      ${(neva?.phone || vs?.phone) ? ` &bull; <strong>Phone:</strong> ${neva?.phone || vs?.phone}` : ''}
+      ${(neva?.email || vs?.email) ? ` &bull; <strong>Email:</strong> ${neva?.email || vs?.email}` : ''}
+      ${neva?.interests ? `<div style="margin-top:.3rem;color:var(--color-text-secondary)"><strong>Interests:</strong> ${neva.interests}</div>` : ''}
     </div>` : ''}
-    ${myneta ? `<div class="graphify-node" style="margin-bottom:.5rem">
-      <strong>MyNeta Affidavit Profile:</strong> ${myneta['Candidate']} (${myneta['Party']}) &bull;
-      <strong>Constituency:</strong> ${myneta['Constituency']} &bull;
-      <strong>Education:</strong> ${myneta['Education']} &bull;
-      <strong>Cases:</strong> ${myneta['Criminal Cases']} &bull;
-      <strong>Assets:</strong> ${myneta['Assets Display'] || '—'}
-      ${myneta['MyNeta URL'] ? ` &bull; <a href="${myneta['MyNeta URL']}" target="_blank" rel="noopener noreferrer" style="color:var(--color-primary);font-weight:600">View Affidavit &rarr;</a>` : ''}
+
+    ${myneta ? `<div class="graphify-node">
+      <strong>MyNeta Election &amp; Affidavit Summary:</strong>
+      ${myneta['Candidate']} (${myneta['Party']}) &bull;
+      <strong>Criminal Cases:</strong> <span style="font-weight:700;color:${Number(myneta['Criminal Cases']) > 0 ? 'var(--color-danger)' : 'var(--color-success)'}">${myneta['Criminal Cases']}</span> &bull;
+      <strong>Assets:</strong> ${myneta['Assets Display'] || '—'} &bull;
+      <strong>Liabilities:</strong> ${myneta['Liabilities Display'] || '—'}
     </div>` : ''}
-    <div class="table-wrap">
+
+    ${neva ? `<div class="graphify-node">
+      <strong>Assembly Activeness (18th Vidhan Sabha — UP NeVA):</strong>
+      <div class="kpi-chips" style="margin:.5rem 0">
+        <div class="kpi-chip"><div class="kpi-chip-val">${neva.q_total_18}</div><div class="kpi-chip-lbl">Total Questions</div></div>
+        <div class="kpi-chip"><div class="kpi-chip-val">${neva.q_starred_18}</div><div class="kpi-chip-lbl">Starred (तारांकित)</div></div>
+        <div class="kpi-chip"><div class="kpi-chip-val">${neva.q_unstarred_18}</div><div class="kpi-chip-lbl">Unstarred (अतारांकित)</div></div>
+        <div class="kpi-chip"><div class="kpi-chip-val">${neva.q_short_18}</div><div class="kpi-chip-lbl">Short Notice</div></div>
+        <div class="kpi-chip"><div class="kpi-chip-val">${neva.notices_18}</div><div class="kpi-chip-lbl">Notices Raised</div></div>
+        <div class="kpi-chip"><div class="kpi-chip-val">${neva.committees_18}</div><div class="kpi-chip-lbl">Committees</div></div>
+      </div>
+      ${years.length ? `<div class="modal-chart-wrap"><canvas id="modal-q-chart"></canvas></div>` : ''}
+      <div id="modal-q-list" style="margin-top:.6rem"><span class="spinner"></span> Loading asked questions...</div>
+    </div>` : ''}
+
+    ${ladRows?.length ? `<div class="table-wrap">
       <table class="data-table">
         <thead>
           <tr><th>Year</th><th class="num">Allocated (L)</th><th class="num">Sanctioned (L)</th><th class="num">Spent (L)</th><th class="num">Remaining (L)</th></tr>
         </thead>
         <tbody>
-          ${history.map(h => `<tr>
+          ${ladRows.map(h => `<tr>
             <td>${h['Year Label'] || h['Financial Year'] || ''}</td>
             <td class="num">₹${fmt(h['Allocated Funds (Lakhs)'])}</td>
             <td class="num">₹${fmt(h['Sanctioned Amount (Lakhs)'])}</td>
@@ -264,10 +353,71 @@ function openMlaModal(row) {
           </tr>`).join('')}
         </tbody>
       </table>
-    </div>
+    </div>` : ''}
     <p><a href="https://github.com/pratap1997/mp-mla-lad-fundn/tree/main/Portal_Documents" target="_blank" rel="noopener noreferrer" style="color:var(--color-primary);font-weight:600">Browse Official DPR PDFs &amp; Guidelines on GitHub &rarr;</a></p>
   `;
   modal.hidden = false;
+
+  modalQChart?.destroy();
+  const qCanvas = document.getElementById('modal-q-chart');
+  if (qCanvas && years.length) {
+    modalQChart = new Chart(qCanvas, {
+      type: 'bar',
+      data: {
+        labels: years,
+        datasets: [{ label: 'Questions Asked', data: years.map(y => yearData[y] || 0), backgroundColor: '#1a4fa0' }],
+      },
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } },
+    });
+  }
+
+  if (neva) {
+    loadNevaQuestions().then(allQ => {
+      const box = document.getElementById('modal-q-list');
+      if (!box) return;
+      const mine = allQ.filter(q => String(q.member_id) === String(neva.member_id));
+      if (!mine.length) {
+        box.innerHTML = '<div style="color:var(--color-text-muted);font-size:.8rem">No questions recorded in 18th Assembly NeVA portal.</div>';
+        return;
+      }
+      box.innerHTML = `
+        <div style="font-weight:600;margin-bottom:.35rem">Questions Asked (${mine.length})</div>
+        <div class="q-list-wrap">
+          <table class="data-table">
+            <thead><tr><th>Date</th><th>Type</th><th>Minister</th><th>Subject</th></tr></thead>
+            <tbody>
+              ${mine.slice(0, 100).map(q => {
+                const cls = q.q_type === 'Starred' ? 'q-badge--starred' : (q.q_type === 'Short Notice' ? 'q-badge--short' : 'q-badge--unstarred');
+                return `<tr>
+                  <td style="white-space:nowrap">${q.date || q.year || '—'}</td>
+                  <td><span class="q-badge ${cls}">${q.q_type}</span></td>
+                  <td>${q.minister || '—'}</td>
+                  <td>${q.subject || '—'}</td>
+                </tr>`;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>
+      `;
+    });
+  }
+}
+
+function openMlaModal(row) {
+  const rawName = row['MLA Name & Constituency'] || '';
+  const ladRows = allRows.filter(r => r['MLA Name & Constituency'] === rawName);
+  const myneta = findMyNetaMatch(rawName);
+  const vs = findVidhanMatch(rawName, myneta);
+  const neva = findNevaMatch(rawName, vs, myneta);
+  renderWholesomeModal({
+    titleText: mlaSplit(rawName),
+    vs,
+    myneta,
+    neva,
+    ladRows,
+    fallbackDistrict: row['Nodal District'],
+    fallbackHouse: row['House'],
+  });
 }
 
 function setupModal() {
@@ -609,18 +759,21 @@ async function init() {
   });
 
   const base = import.meta.env.BASE_URL || '/';
-  const [fundRows, rajRows, upMyNeta, rajMyNeta, lsMyNeta, upVS] = await Promise.all([
+  const [fundRows, rajRows, upMyNeta, rajMyNeta, lsMyNeta, upVS, nevaRows] = await Promise.all([
     fetchCSV(DATA_SOURCES.fund),
     fetchCSV(DATA_SOURCES.raj),
     fetchCSV(`${base}data/MyNeta_UP_2022.csv`),
     fetchCSV(`${base}data/MyNeta_Rajasthan_2023.csv`),
     fetchCSV(`${base}data/MyNeta_LokSabha_2024.csv`),
     fetchCSV(`${base}data/UP_VidhanSabha_18_MLAs.csv`),
+    fetchCSV(`${base}data/UP_NeVA_Member_Activeness.csv`),
   ]);
   mynetaData = { UP: upMyNeta, RAJ: rajMyNeta, LS: lsMyNeta };
   upVidhanData = upVS;
+  nevaActiveness = nevaRows;
   populateProfileDropdown();
   renderProfiles();
+  renderActivenessSection();
 
   document.querySelectorAll('.profile-tab').forEach(btn => {
     btn.addEventListener('click', () => {
@@ -707,6 +860,7 @@ function renderUnifiedCard(constKey) {
 
   const vs = activeProfileScope === 'UP' ? upVidhanData.find(u => norm(u.ac_name_en) === target) : null;
   const mn = (mynetaData[activeProfileScope] || []).find(m => norm(m['Constituency']) === target);
+  const neva = activeProfileScope === 'UP' ? findNevaMatch(constKey, vs, mn) : null;
   const ladRows = activeProfileScope === 'UP'
     ? allRows.filter(r => {
         const txt = (r['MLA Name & Constituency'] || '').toLowerCase();
@@ -723,12 +877,18 @@ function renderUnifiedCard(constKey) {
   const subPlace = vs ? `${vs.ac_name_en} (${vs.ac_name_hi}) • ${vs.district_en}` : (mn ? mn['Constituency'] : '');
 
   card.innerHTML = `
-    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:.5rem">
-      <div>
-        <h3 style="font-size:1.1rem;color:var(--color-text)">${titleName}</h3>
-        <p style="font-size:.85rem;color:var(--color-text-secondary)">${subPlace}</p>
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:.75rem">
+      <div style="display:flex;align-items:center;gap:.85rem">
+        ${neva?.photo_url ? `<img src="${neva.photo_url}" alt="${titleName}" class="profile-photo" style="width:56px;height:56px" />` : ''}
+        <div>
+          <h3 style="font-size:1.1rem;color:var(--color-text)">${titleName}</h3>
+          <p style="font-size:.85rem;color:var(--color-text-secondary)">${subPlace}</p>
+        </div>
       </div>
-      <span class="house-badge house-badge--vs">${vs ? (vs.party_short || vs.party_en) : (mn ? mn['Party'] : activeProfileScope)}</span>
+      <div style="display:flex;align-items:center;gap:.5rem;flex-wrap:wrap">
+        <span class="house-badge house-badge--vs">${vs ? (vs.party_short || vs.party_en) : (mn ? mn['Party'] : activeProfileScope)}</span>
+        <button type="button" id="open-full-profile-btn" class="btn-export">Full Profile &amp; Questions &rarr;</button>
+      </div>
     </div>
     <div class="unified-grid">
       <div class="unified-col">
@@ -736,8 +896,8 @@ function renderUnifiedCard(constKey) {
         ${vs ? `
           <div><strong>Constituency:</strong> ${vs.ac_name_en} / ${vs.ac_name_hi}</div>
           <div><strong>District:</strong> ${vs.district_en} (${vs.district_hi})</div>
-          <div><strong>Gender:</strong> ${vs.gender || '—'} | <strong>DOB:</strong> ${vs.dob || '—'}</div>
-          <div><strong>Contact:</strong> ${vs.phone || '—'} ${vs.email ? `• ${vs.email}` : ''}</div>
+          <div><strong>DOB:</strong> ${neva?.dob || vs.dob || '—'} ${neva?.father_name ? `| <strong>Father:</strong> ${neva.father_name}` : ''}</div>
+          <div><strong>Contact:</strong> ${neva?.phone || vs.phone || '—'} ${(neva?.email || vs.email) ? `• ${neva?.email || vs.email}` : ''}</div>
           <div><a href="${vs.profile_url}" target="_blank" rel="noopener noreferrer" style="color:var(--color-primary);font-weight:600">UP Vidhan Sabha Official Profile &rarr;</a></div>
         ` : '<div>Select UP MLAs tab for full Vidhan Sabha profile details.</div>'}
       </div>
@@ -746,11 +906,19 @@ function renderUnifiedCard(constKey) {
         ${mn ? `
           <div><strong>Party:</strong> ${mn['Party']}</div>
           <div><strong>Criminal Cases:</strong> <strong style="color:${Number(mn['Criminal Cases']) > 0 ? 'var(--color-danger)' : 'var(--color-success)'}">${mn['Criminal Cases']}</strong></div>
-          <div><strong>Education:</strong> ${mn['Education'] || '—'}</div>
+          <div><strong>Education:</strong> ${mn['Education'] || neva?.education || '—'}</div>
           <div><strong>Assets:</strong> ${mn['Assets Display'] || '—'}</div>
           <div><strong>Liabilities:</strong> ${mn['Liabilities Display'] || '—'}</div>
           <div><a href="${mn['MyNeta URL']}" target="_blank" rel="noopener noreferrer" style="color:var(--color-primary);font-weight:600">View Full MyNeta Affidavit &rarr;</a></div>
         ` : '<div>No matching MyNeta winner record found.</div>'}
+      </div>
+      <div class="unified-col">
+        <h4>Assembly Activeness (NeVA)</h4>
+        ${neva ? `
+          <div><strong>Questions Asked:</strong> <strong>${neva.q_total_18}</strong> (Starred: ${neva.q_starred_18}, Unstarred: ${neva.q_unstarred_18})</div>
+          <div><strong>Notices Raised:</strong> ${neva.notices_18} &bull; <strong>Committees:</strong> ${neva.committees_18}</div>
+          <div><a href="${neva.neva_url}" target="_blank" rel="noopener noreferrer" style="color:var(--color-primary);font-weight:600">UP NeVA Official Page &rarr;</a></div>
+        ` : '<div>NeVA activeness data available for UP 18th Assembly MLAs.</div>'}
       </div>
       <div class="unified-col">
         <h4>MLA-LAD Fund Performance</h4>
@@ -764,6 +932,9 @@ function renderUnifiedCard(constKey) {
     </div>
   `;
   card.hidden = false;
+  document.getElementById('open-full-profile-btn')?.addEventListener('click', () => {
+    openProfileModal(constKey, activeProfileScope);
+  });
 }
 
 function findVidhanMatch(rawName, myneta) {
@@ -783,15 +954,11 @@ function findVidhanMatch(rawName, myneta) {
 }
 
 function openProfileModal(constKey, scope) {
-  const modal = document.getElementById('mla-modal');
-  const title = document.getElementById('modal-title');
-  const body = document.getElementById('modal-body');
-  if (!modal || !title || !body) return;
-
   const norm = s => (s || '').toLowerCase().replace(/\s*\(sc\)|\s*\(st\)/g, '').replace(/[^a-z0-9]/g, '');
   const target = norm(constKey);
   const vs = scope === 'UP' ? upVidhanData.find(u => norm(u.ac_name_en) === target) : null;
   const mn = (mynetaData[scope] || []).find(m => norm(m['Constituency']) === target);
+  const neva = scope === 'UP' ? findNevaMatch(constKey, vs, mn) : null;
   const ladRows = scope === 'UP'
     ? allRows.filter(r => {
         const txt = (r['MLA Name & Constituency'] || '').toLowerCase();
@@ -800,24 +967,15 @@ function openProfileModal(constKey, scope) {
       })
     : [];
 
-  title.textContent = vs ? `${vs.mla_name_en} (${vs.mla_name_hi})` : (mn ? mn['Candidate'] : constKey);
-  body.innerHTML = `
-    ${vs ? `<div class="graphify-node">
-      <strong>UP Vidhan Sabha Official Bio:</strong> ${vs.ac_name_en} (${vs.ac_name_hi}) &bull; <strong>District:</strong> ${vs.district_en} &bull;
-      <strong>Party:</strong> ${vs.party_short || vs.party_en} &bull; <strong>Gender:</strong> ${vs.gender || '—'} &bull; <strong>DOB:</strong> ${vs.dob || '—'}
-      ${vs.phone ? ` &bull; <strong>Phone:</strong> ${vs.phone}` : ''}
-      &bull; <a href="${vs.profile_url}" target="_blank" rel="noopener noreferrer" style="color:var(--color-primary);font-weight:600">Vidhan Sabha Profile &rarr;</a>
-    </div>` : ''}
-    ${mn ? `<div class="graphify-node">
-      <strong>MyNeta Affidavit:</strong> ${mn['Candidate']} (${mn['Party']}) &bull; <strong>Education:</strong> ${mn['Education']} &bull;
-      <strong>Cases:</strong> ${mn['Criminal Cases']} &bull; <strong>Assets:</strong> ${mn['Assets Display'] || '—'} &bull; <strong>Liabilities:</strong> ${mn['Liabilities Display'] || '—'}
-      ${mn['MyNeta URL'] ? ` &bull; <a href="${mn['MyNeta URL']}" target="_blank" rel="noopener noreferrer" style="color:var(--color-primary);font-weight:600">Full Affidavit &rarr;</a>` : ''}
-    </div>` : ''}
-    ${ladRows.length ? `<div class="table-wrap"><table class="data-table"><thead><tr><th>Year</th><th class="num">Allocated (L)</th><th class="num">Spent (L)</th><th class="num">Remaining (L)</th></tr></thead><tbody>
-      ${ladRows.map(h => `<tr><td>${h['Year Label'] || h['Financial Year'] || ''}</td><td class="num">₹${fmt(h['Allocated Funds (Lakhs)'])}</td><td class="num">₹${fmt(h['Expenditure (Lakhs)'])}</td><td class="num">₹${fmt(h['Remaining Balance (Lakhs)'])}</td></tr>`).join('')}
-    </tbody></table></div>` : ''}
-  `;
-  modal.hidden = false;
+  renderWholesomeModal({
+    titleText: constKey,
+    vs,
+    myneta: mn,
+    neva,
+    ladRows,
+    fallbackDistrict: vs?.district_en || '',
+    fallbackHouse: scope === 'LS' ? 'Lok Sabha' : 'Vidhan Sabha',
+  });
 }
 
 function findMyNetaMatch(rawName) {
@@ -880,6 +1038,113 @@ function renderProfiles() {
   });
 
   if (meta) meta.textContent = `Showing ${slice.length} of ${rows.length} profiles (${activeProfileScope}) — click any row for full wholesome profile`;
+}
+
+function renderActivenessSection() {
+  if (!nevaActiveness.length) return;
+  const kpiEl = document.getElementById('activeness-kpis');
+
+  let totQ = 0, totStarred = 0, totUnstarred = 0, totShort = 0, totNotices = 0, activeMlas = 0;
+  const yearTotals = {};
+  nevaActiveness.forEach(n => {
+    const q = parseInt(n.q_total_18 || 0, 10) || 0;
+    totQ += q;
+    totStarred += parseInt(n.q_starred_18 || 0, 10) || 0;
+    totUnstarred += parseInt(n.q_unstarred_18 || 0, 10) || 0;
+    totShort += parseInt(n.q_short_18 || 0, 10) || 0;
+    totNotices += parseInt(n.notices_18 || 0, 10) || 0;
+    if (q > 0) activeMlas += 1;
+    if (n.q_by_year_json) {
+      try {
+        const yObj = JSON.parse(n.q_by_year_json);
+        Object.entries(yObj).forEach(([yr, cnt]) => {
+          if (yr !== 'Unknown') yearTotals[yr] = (yearTotals[yr] || 0) + (Number(cnt) || 0);
+        });
+      } catch {}
+    }
+  });
+
+  if (kpiEl) {
+    kpiEl.innerHTML = `
+      <div class="kpi-chip"><div class="kpi-chip-val">${totQ.toLocaleString('en-IN')}</div><div class="kpi-chip-lbl">Total Questions (18th VS)</div></div>
+      <div class="kpi-chip"><div class="kpi-chip-val">${totStarred.toLocaleString('en-IN')}</div><div class="kpi-chip-lbl">Starred (तारांकित)</div></div>
+      <div class="kpi-chip"><div class="kpi-chip-val">${totUnstarred.toLocaleString('en-IN')}</div><div class="kpi-chip-lbl">Unstarred (अतारांकित)</div></div>
+      <div class="kpi-chip"><div class="kpi-chip-val">${totShort.toLocaleString('en-IN')}</div><div class="kpi-chip-lbl">Short Notice</div></div>
+      <div class="kpi-chip"><div class="kpi-chip-val">${totNotices.toLocaleString('en-IN')}</div><div class="kpi-chip-lbl">Notices Raised</div></div>
+      <div class="kpi-chip"><div class="kpi-chip-val">${activeMlas} / ${nevaActiveness.length}</div><div class="kpi-chip-lbl">MLAs Asking Questions</div></div>
+    `;
+  }
+
+  const years = Object.keys(yearTotals).sort();
+  nevaYearChart?.destroy();
+  const yrEl = document.getElementById('neva-year-chart');
+  if (yrEl && years.length) {
+    nevaYearChart = new Chart(yrEl, {
+      type: 'bar',
+      data: {
+        labels: years,
+        datasets: [{ label: 'Questions Asked', data: years.map(y => yearTotals[y]), backgroundColor: '#1a4fa0' }],
+      },
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } },
+    });
+  }
+
+  nevaTypeChart?.destroy();
+  const typeEl = document.getElementById('neva-type-chart');
+  if (typeEl) {
+    nevaTypeChart = new Chart(typeEl, {
+      type: 'doughnut',
+      data: {
+        labels: ['Unstarred (अतारांकित)', 'Starred (तारांकित)', 'Short Notice (अल्पसूचित)'],
+        datasets: [{ data: [totUnstarred, totStarred, totShort], backgroundColor: ['#2563eb', '#e8650a', '#059669'] }],
+      },
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } } },
+    });
+  }
+
+  const top15 = [...nevaActiveness]
+    .sort((a, b) => (parseInt(b.q_total_18 || 0, 10) || 0) - (parseInt(a.q_total_18 || 0, 10) || 0))
+    .slice(0, 15);
+  nevaTopChart?.destroy();
+  const topEl = document.getElementById('neva-top-chart');
+  if (topEl && top15.length) {
+    nevaTopChart = new Chart(topEl, {
+      type: 'bar',
+      data: {
+        labels: top15.map(m => `${m.name_en} (${m.constituency_hi})`),
+        datasets: [
+          { label: 'Unstarred', data: top15.map(m => parseInt(m.q_unstarred_18 || 0, 10) || 0), backgroundColor: '#2563eb' },
+          { label: 'Starred', data: top15.map(m => parseInt(m.q_starred_18 || 0, 10) || 0), backgroundColor: '#e8650a' },
+        ],
+      },
+      options: {
+        indexAxis: 'y',
+        responsive: true,
+        maintainAspectRatio: false,
+        scales: { x: { stacked: true }, y: { stacked: true } },
+        onClick: (_evt, els) => {
+          if (!els.length) return;
+          const m = top15[els[0].index];
+          if (!m) return;
+          const vs = upVidhanData.find(u => (u.ac_name_hi || '').trim() === (m.constituency_hi || '').trim());
+          const mn = (mynetaData.UP || []).find(x => (x['Candidate'] || '').toLowerCase().trim() === (m.name_en || '').toLowerCase().trim());
+          const ladRows = allRows.filter(r => {
+            const txt = (r['MLA Name & Constituency'] || '').toLowerCase();
+            return m.constituency_hi && txt.includes(m.constituency_hi.toLowerCase());
+          });
+          renderWholesomeModal({
+            titleText: m.name_en,
+            vs,
+            myneta: mn,
+            neva: m,
+            ladRows,
+            fallbackDistrict: vs?.district_en || '',
+            fallbackHouse: 'Vidhan Sabha',
+          });
+        },
+      },
+    });
+  }
 }
 
 function debounce(fn, ms) {

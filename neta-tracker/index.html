@@ -27,6 +27,7 @@
           <a href="#map" class="nav-link" data-i18n="navMap">Map</a>
           <a href="#explorer" class="nav-link" data-i18n="navExplorer">BI Studio</a>
           <a href="#profiles" class="nav-link" data-i18n="navProfiles">Profiles</a>
+          <a href="#activeness" class="nav-link" data-i18n="navActiveness">Activeness</a>
           <a href="#rajasthan" class="nav-link" data-i18n="navRajasthan">Rajasthan</a>
           <button type="button" id="lang-toggle" class="lang-toggle" aria-label="Switch language">
             <span id="lang-label">हिंदी</span>
@@ -322,6 +323,30 @@
             </table>
           </div>
           <div class="table-meta" id="profiles-meta"></div>
+        </div>
+      </section>
+
+      <section class="section" id="activeness">
+        <div class="container">
+          <div class="section-header">
+            <h2 class="section-title" data-i18n="secActivenessTitle">Legislative Activeness &amp; Questions (UP NeVA)</h2>
+            <p class="section-desc" data-i18n="secActivenessDesc">Assembly questions asked (Starred, Unstarred, Short Notice), year-wise trends (2022–2026), and top active MLAs from upvs.neva.gov.in</p>
+          </div>
+          <div class="kpi-chips" id="activeness-kpis" style="margin-bottom:1.25rem"></div>
+          <div class="charts-grid">
+            <div class="chart-panel">
+              <h3 class="chart-heading">Year-wise Questions Asked (18th Assembly)</h3>
+              <div class="chart-canvas-wrap"><canvas id="neva-year-chart"></canvas></div>
+            </div>
+            <div class="chart-panel">
+              <h3 class="chart-heading">Question Type Breakdown</h3>
+              <div class="chart-canvas-wrap"><canvas id="neva-type-chart"></canvas></div>
+            </div>
+            <div class="chart-panel chart-panel--wide">
+              <h3 class="chart-heading">Top 15 Most Active MLAs — Questions Asked (click any bar for profile)</h3>
+              <div class="chart-canvas-wrap chart-canvas-wrap--tall"><canvas id="neva-top-chart"></canvas></div>
+            </div>
+          </div>
         </div>
       </section>
 
