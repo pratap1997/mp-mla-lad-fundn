@@ -423,6 +423,50 @@
     </div>
   </div>
 
+  <button type="button" id="rag-fab" class="rag-fab" aria-expanded="false" aria-controls="rag-drawer">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+    <span>Ask Civic Data</span>
+  </button>
+
+  <aside id="rag-drawer" class="rag-drawer" hidden aria-label="Civic Data RAG Chatbot">
+    <div class="rag-head">
+      <div>
+        <strong class="rag-title">Civic Data Assistant</strong>
+        <span class="rag-sub">Answers from 545 MPs, 512 UP MLAs, 200 Raj MLAs &amp; 10,004 questions</span>
+      </div>
+      <div class="rag-head-actions">
+        <button type="button" id="rag-settings-btn" class="rag-icon-btn" aria-label="API Settings" title="Optional Gemini API Key">&#9881;</button>
+        <button type="button" id="rag-close" class="rag-icon-btn" aria-label="Close assistant">&times;</button>
+      </div>
+    </div>
+
+    <div id="rag-settings" class="rag-settings" hidden>
+      <label for="rag-gemini-key" class="rag-settings-lbl">Optional Gemini API Key (stored locally in your browser; leave blank for free local RAG):</label>
+      <div class="rag-settings-row">
+        <input type="password" id="rag-gemini-key" class="rag-input" placeholder="AIza..." autocomplete="off" />
+        <button type="button" id="rag-save-key" class="rag-save-btn">Save</button>
+      </div>
+    </div>
+
+    <div class="rag-chips">
+      <button type="button" class="rag-chip">Top 5 UP MLAs by LAD spent</button>
+      <button type="button" class="rag-chip">Top 5 MPs by attendance</button>
+      <button type="button" class="rag-chip">Richest Lok Sabha MP</button>
+      <button type="button" class="rag-chip">Questions about roads</button>
+    </div>
+
+    <div id="rag-messages" class="rag-messages" role="log" aria-live="polite">
+      <div class="rag-msg rag-msg--bot">
+        <p>Ask any question about Indian MPs, UP/Rajasthan MLAs, LAD fund spending, parliamentary attendance, assets, or 10,004 UP Assembly questions.</p>
+      </div>
+    </div>
+
+    <form id="rag-form" class="rag-form">
+      <input type="text" id="rag-input" class="rag-input" placeholder="Ask about any MP, MLA, fund, or topic…" autocomplete="off" aria-label="Ask a question" />
+      <button type="submit" class="rag-send-btn">Ask</button>
+    </form>
+  </aside>
+
   <script src="app.js" type="module"></script>
 </body>
 </html>

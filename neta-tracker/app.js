@@ -4,6 +4,7 @@ import L from 'leaflet';
 import { TRANSLATIONS } from './i18n.js';
 import { normalizeDistrictKey } from './geo.js';
 import { mountExplorer } from './explorer.jsx';
+import { initRagChatbot } from './rag-chatbot.js';
 
 const GITHUB_RAW = 'https://raw.githubusercontent.com/pratap1997/mp-mla-lad-fundn/main';
 const DATA_SOURCES = {
@@ -895,6 +896,14 @@ async function init() {
   renderActivenessSection();
   updateIndiaMap();
   setupHomeUnifiedSearch();
+  initRagChatbot({
+    getData: () => ({ allRows, rajData, mynetaData, upVidhanData, nevaActiveness, sansadLsData, prsLsData }),
+    openProfileModal,
+    normConst,
+    num,
+    fmt,
+    loadNevaQuestions,
+  });
 
   document.querySelectorAll('.profile-tab').forEach(btn => {
     btn.addEventListener('click', () => {
