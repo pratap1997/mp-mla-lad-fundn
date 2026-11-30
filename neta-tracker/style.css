@@ -621,6 +621,27 @@ h1, h2, h3 { text-wrap: balance; }
   background: var(--color-border-light);
 }
 
+/* ── IMPECCABLE SURFACE & GRAPHIC WALKER HOST ── */
+.gw-host {
+  min-height: 620px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  overflow: hidden;
+}
+.source-card, .raj-card, .kpi-chip {
+  transition: border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-base) var(--ease-out), transform var(--dur-fast) var(--ease-out);
+}
+.source-card:hover, .raj-card:hover {
+  border-color: var(--color-primary-light);
+  box-shadow: var(--shadow-md);
+  transform: translateY(-1px);
+}
+.map-btn, .btn-export, .page-btn {
+  transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
+}
+.map-btn:active, .btn-export:active, .page-btn:active { transform: scale(.98); }
+
 /* ── FOOTER ── */
 .footer { background: var(--color-text); color: var(--color-footer-ink); padding: 1.65rem 0; }
 .footer-inner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; }

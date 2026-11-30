@@ -8,6 +8,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@kanaries/graphic-walker": "^0.6.0",
     "chart.js": "^4.6.2",
     "leaflet": "^1.9.4",
     "papaparse": "^5.4.1",

@@ -853,7 +853,7 @@ async function init() {
       remaining: num(r['remaining_amount_lacs']),
     })),
   ];
-  mountExplorer(document.getElementById('bi-explorer-root'), normalizedRecords);
+  mountExplorer(document.getElementById('bi-explorer-root'), normalizedRecords, nevaActiveness);
 
   document.getElementById('mla-search')?.addEventListener('input', debounce(applyFilters, 220));
   document.getElementById('district-filter')?.addEventListener('change', applyFilters);
