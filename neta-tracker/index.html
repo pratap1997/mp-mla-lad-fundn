@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Neta Tracker — Open MLA &amp; MP LAD Fund Portal</title>
+  <title>Neta Tracker: Open MLA &amp; MP LAD Fund Portal</title>
   <meta name="description" content="Track how MLAs and MPs spend public Local Area Development funds across Uttar Pradesh and Rajasthan. Open-source, bilingual civic data portal." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Devanagari:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
@@ -43,14 +43,13 @@
     <main>
       <section class="hero" id="overview">
         <div class="container">
-          <p class="hero-lead-tag" data-i18n="heroBadge">Open Civic Data — India</p>
           <h1 class="hero-title">
             <span data-i18n="heroTitleTop">Where Did Your MLA</span><br />
-            <span class="hero-accent" data-i18n="heroTitleAccent">Spend Public Funds?</span>
+            <span data-i18n="heroTitleAccent">Spend Public Funds?</span>
           </h1>
-          <p class="hero-subtitle" data-i18n="heroSubtitle">Track every rupee of MLA/MP Local Area Development funds across Uttar Pradesh and Rajasthan, sourced directly from official government portals.</p>
+          <p class="hero-subtitle" data-i18n="heroSubtitle">Public MLA and MP fund records from official Indian government portals.</p>
           <div class="hero-actions">
-            <a href="#mla-data" class="btn btn-primary">
+            <a href="#india-explorer" class="btn btn-primary">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
               <span data-i18n="heroCtaPrimary">Search Your MLA</span>
             </a>
@@ -90,7 +89,7 @@
         <div class="container">
           <div class="section-header map-header">
             <div>
-              <h2 class="section-title" data-i18n="secIndiaMapTitle">India Constituency Map — Lok Sabha &amp; Vidhan Sabha</h2>
+              <h2 class="section-title" data-i18n="secIndiaMapTitle">India Constituency Map: Lok Sabha &amp; Vidhan Sabha</h2>
               <p class="section-desc" data-i18n="secIndiaMapDesc">Search any MP, MLA, Lok Sabha, or Vidhan Sabha constituency and click any seat on the map for full profile &amp; activeness</p>
             </div>
             <div class="map-controls" role="group" aria-label="Constituency map layer">
@@ -112,9 +111,9 @@
 
           <div id="india-constituency-map" class="india-map-box" role="region" aria-label="India Lok Sabha and Vidhan Sabha constituency map"></div>
           <div class="map-legend">
-            <span><i class="dot dot--green"></i> Profile + NeVA / LAD Data Linked</span>
-            <span><i class="dot dot--amber"></i> MyNeta Affidavit Linked</span>
-            <span>Base: OpenStreetMap | Boundaries: DataMeet &amp; 2024 Maps Supplement (shijithpk)</span>
+            <span>Green: Profile + NeVA / LAD Linked</span>
+            <span>Blue / Amber: MyNeta Affidavit Linked</span>
+            <span>Base: OpenStreetMap | Boundaries: DataMeet &amp; 2024 Maps Supplement</span>
           </div>
         </div>
       </section>
@@ -182,19 +181,19 @@
           <div class="charts-grid">
             <div class="chart-panel">
               <h3 class="chart-heading" data-i18n="chartPieTitle">Overall Fund Utilisation Share</h3>
-              <div class="chart-canvas-wrap"><canvas id="pie-util-chart"></canvas></div>
+              <div class="chart-canvas-wrap"><canvas id="pie-util-chart" aria-label="Overall fund utilisation pie chart"></canvas></div>
             </div>
             <div class="chart-panel">
               <h3 class="chart-heading" data-i18n="chartHouseTitle">Allocation by Legislative House</h3>
-              <div class="chart-canvas-wrap"><canvas id="pie-house-chart"></canvas></div>
+              <div class="chart-canvas-wrap"><canvas id="pie-house-chart" aria-label="Allocation by legislative house doughnut chart"></canvas></div>
             </div>
             <div class="chart-panel chart-panel--wide">
               <h3 class="chart-heading" data-i18n="chartYearTitle">Year-wise Allocation vs Expenditure (Cr)</h3>
-              <div class="chart-canvas-wrap chart-canvas-wrap--tall"><canvas id="year-chart"></canvas></div>
+              <div class="chart-canvas-wrap chart-canvas-wrap--tall"><canvas id="year-chart" aria-label="Year-wise allocation versus expenditure bar chart"></canvas></div>
             </div>
             <div class="chart-panel chart-panel--wide">
               <h3 class="chart-heading" data-i18n="chartDistTitle">Top 10 Districts by Expenditure (Cr)</h3>
-              <div class="chart-canvas-wrap chart-canvas-wrap--tall"><canvas id="district-chart"></canvas></div>
+              <div class="chart-canvas-wrap chart-canvas-wrap--tall"><canvas id="district-chart" aria-label="Top 10 districts by expenditure horizontal bar chart"></canvas></div>
             </div>
           </div>
         </div>
@@ -216,9 +215,9 @@
           </div>
           <div id="district-map" class="map-box" role="region" aria-label="District fund utilization map"></div>
           <div class="map-legend">
-            <span><i class="dot dot--green"></i> &ge; 80% utilised</span>
-            <span><i class="dot dot--amber"></i> 50–79% utilised</span>
-            <span><i class="dot dot--red"></i> &lt; 50% utilised</span>
+            <span>&ge; 80% utilised (Green)</span>
+            <span>50 to 79% utilised (Amber)</span>
+            <span>&lt; 50% utilised (Red)</span>
             <span>Base: OpenStreetMap | Boundaries: DataMeet / Indian Shapefiles &amp; 2024 Maps Supplement</span>
           </div>
         </div>
@@ -290,11 +289,11 @@
           </div>
           <div class="ranking-grid" id="ranking-grid">
             <div class="rank-card">
-              <div class="rank-card-header rank-card-header--green" data-i18n="topSpendersTitle">Top 10 — Highest Expenditure</div>
+              <div class="rank-card-header rank-card-header--green" data-i18n="topSpendersTitle">Top 10: Highest Expenditure</div>
               <div class="rank-list" id="top-spenders"></div>
             </div>
             <div class="rank-card">
-              <div class="rank-card-header rank-card-header--red" data-i18n="lowSpendersTitle">Bottom 10 — Lowest Utilisation</div>
+              <div class="rank-card-header rank-card-header--red" data-i18n="lowSpendersTitle">Bottom 10: Lowest Utilisation</div>
               <div class="rank-list" id="low-spenders"></div>
             </div>
           </div>
@@ -304,7 +303,7 @@
       <section class="section" id="rajasthan">
         <div class="container">
           <div class="section-header">
-            <h2 class="section-title" data-i18n="secRajTitle">Rajasthan — RDPRWMS Data</h2>
+            <h2 class="section-title" data-i18n="secRajTitle">Rajasthan: RDPRWMS Data</h2>
             <p class="section-desc" data-i18n="secRajDesc">Multi-scheme, multi-year MLA-LAD data from Rajasthan Rural Development portal</p>
           </div>
           <div class="raj-grid" id="raj-grid">
@@ -363,21 +362,21 @@
         <div class="container">
           <div class="section-header">
             <h2 class="section-title" data-i18n="secActivenessTitle">Legislative Activeness &amp; Questions (UP NeVA)</h2>
-            <p class="section-desc" data-i18n="secActivenessDesc">Assembly questions asked (Starred, Unstarred, Short Notice), year-wise trends (2022–2026), and top active MLAs from upvs.neva.gov.in</p>
+            <p class="section-desc" data-i18n="secActivenessDesc">Assembly questions asked (Starred, Unstarred, Short Notice), year-wise trends (2022 to 2026), and top active MLAs from upvs.neva.gov.in</p>
           </div>
           <div class="kpi-chips" id="activeness-kpis" style="margin-bottom:1.25rem"></div>
           <div class="charts-grid">
             <div class="chart-panel">
               <h3 class="chart-heading">Year-wise Questions Asked (18th Assembly)</h3>
-              <div class="chart-canvas-wrap"><canvas id="neva-year-chart"></canvas></div>
+              <div class="chart-canvas-wrap"><canvas id="neva-year-chart" aria-label="Year-wise questions asked in 18th UP Assembly"></canvas></div>
             </div>
             <div class="chart-panel">
               <h3 class="chart-heading">Question Type Breakdown</h3>
-              <div class="chart-canvas-wrap"><canvas id="neva-type-chart"></canvas></div>
+              <div class="chart-canvas-wrap"><canvas id="neva-type-chart" aria-label="Question type breakdown doughnut chart"></canvas></div>
             </div>
             <div class="chart-panel chart-panel--wide">
-              <h3 class="chart-heading">Top 15 Most Active MLAs — Questions Asked (click any bar for profile)</h3>
-              <div class="chart-canvas-wrap chart-canvas-wrap--tall"><canvas id="neva-top-chart"></canvas></div>
+              <h3 class="chart-heading">Top 15 Most Active MLAs: Questions Asked (click any bar for profile)</h3>
+              <div class="chart-canvas-wrap chart-canvas-wrap--tall"><canvas id="neva-top-chart" aria-label="Top 15 most active MLAs by questions asked"></canvas></div>
             </div>
           </div>
         </div>
@@ -394,7 +393,7 @@
               <svg class="source-svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 21h18M5 21V7l7-4 7 4v14"/></svg>
               <div class="source-info">
                 <div class="source-name">mlaladsup.in</div>
-                <div class="source-desc">UP MLA-LAD official portal — fund, works &amp; DPR PDFs</div>
+                <div class="source-desc">UP MLA-LAD official portal: fund, works &amp; DPR PDFs</div>
               </div>
             </a>
             <a href="https://rdprwms.rajasthan.gov.in" target="_blank" rel="noopener noreferrer" class="source-card">
