@@ -1137,11 +1137,33 @@ function renderProfiles() {
   const meta = document.getElementById('profiles-meta');
   if (!tbody) return;
   const q = (document.getElementById('profile-search')?.value || '').toLowerCase();
-  const rows = (mynetaData[activeProfileScope] || []).filter(r => {
+  const norm = normConst;
+  const mnLsMap = {};
+  if (activeProfileScope === 'LS') {
+    (mynetaData.LS || []).forEach(m => { mnLsMap[norm(m['Constituency'])] = m; });
+  }
+  const sourceRows = activeProfileScope === 'LS' && sansadLsData.length
+    ? sansadLsData.map(s => {
+        const mn = mnLsMap[norm(s.constituency)];
+        return {
+          'Candidate': s.name || mn?.['Candidate'] || '',
+          'Constituency': s.constituency || mn?.['Constituency'] || '',
+          'Party': s.party_short || s.party_full || mn?.['Party'] || '',
+          'Education': mn?.['Education'] || s.education || '',
+          'Assets Display': mn?.['Assets Display'] || '—',
+          'Criminal Cases': mn?.['Criminal Cases'] ?? '—',
+          'MyNeta URL': mn?.['MyNeta URL'] || '',
+          _sub: s.state || '',
+        };
+      })
+    : (mynetaData[activeProfileScope] || []);
+
+  const rows = sourceRows.filter(r => {
     if (!q) return true;
     return (r['Candidate'] || '').toLowerCase().includes(q)
       || (r['Constituency'] || '').toLowerCase().includes(q)
-      || (r['Party'] || '').toLowerCase().includes(q);
+      || (r['Party'] || '').toLowerCase().includes(q)
+      || (r._sub || '').toLowerCase().includes(q);
   });
 
   if (!rows.length) {
@@ -1150,17 +1172,17 @@ function renderProfiles() {
     return;
   }
 
-  const norm = normConst;
   const slice = rows.slice(0, 120);
   tbody.innerHTML = slice.map(r => {
-    const cases = parseInt(r['Criminal Cases'] || 0, 10) || 0;
-    const caseColor = cases > 0 ? 'var(--color-danger)' : 'var(--color-success)';
+    const casesRaw = r['Criminal Cases'];
+    const cases = casesRaw === '—' ? null : (parseInt(casesRaw || 0, 10) || 0);
+    const caseColor = cases === null ? 'var(--color-text-muted)' : (cases > 0 ? 'var(--color-danger)' : 'var(--color-success)');
     const vs = activeProfileScope === 'UP' ? upVidhanData.find(u => norm(u.ac_name_en) === norm(r['Constituency'])) : null;
     const constAttr = (r['Constituency'] || '').replace(/"/g, '&quot;');
     return `<tr data-const="${constAttr}" data-scope="${activeProfileScope}">
       <td>
         <div class="mla-name">${r['Candidate'] || ''}</div>
-        ${vs ? `<div class="mla-area">${vs.mla_name_hi} &bull; ${vs.district_en}</div>` : ''}
+        ${vs ? `<div class="mla-area">${vs.mla_name_hi} &bull; ${vs.district_en}</div>` : (r._sub ? `<div class="mla-area">${r._sub}</div>` : '')}
       </td>
       <td>${r['Constituency'] || ''}</td>
       <td>${r['Party'] || ''}</td>
@@ -1292,8 +1314,19 @@ function renderActivenessSection() {
 }
 
 // ── Homepage India Constituency Map (Lok Sabha & Vidhan Sabha) ─
+const CONST_ALIASES = {
+  gauhati: 'guwahati',
+  pondicherry: 'puducherry',
+  andamanandnicobar: 'andamanandnicobarislands',
+};
 function normConst(s) {
-  return (s || '').toLowerCase().replace(/^\d+[-\s]*/, '').replace(/\s*\(sc\)|\s*\(st\)/g, '').replace(/[^a-z0-9]/g, '');
+  const k = (s || '')
+    .toLowerCase()
+    .replace(/^\d+[-\s]*/, '')
+    .replace(/\s*\(sc\)|\s*\(st\)|\s*\(ex [^)]+\)/g, '')
+    .replace(/&/g, 'and')
+    .replace(/[^a-z0-9]/g, '');
+  return CONST_ALIASES[k] || k;
 }
 
 function initIndiaMap() {
@@ -1318,7 +1351,31 @@ async function updateIndiaMap() {
     const lsGeo = await fetchGeo('indiaLs', `${base}geo/india_ls_2024.geojson`);
     if (!lsGeo) return;
     const lsLookup = {};
-    (mynetaData.LS || []).forEach(m => { lsLookup[normConst(m['Constituency'])] = m; });
+    (mynetaData.LS || []).forEach(m => {
+      lsLookup[normConst(m['Constituency'])] = { name: m['Candidate'], party: m['Party'], cases: m['Criminal Cases'], assets: m['Assets Display'], constKey: m['Constituency'] };
+    });
+    (sansadLsData || []).forEach(s => {
+      const k = normConst(s.constituency);
+      const prev = lsLookup[k] || {};
+      lsLookup[k] = {
+        ...prev,
+        name: s.name || prev.name,
+        party: s.party_short || s.party_full || prev.party,
+        constKey: s.constituency || prev.constKey,
+      };
+    });
+    (prsLsData || []).forEach(p => {
+      const k = normConst(p['Constituency']);
+      const prev = lsLookup[k] || {};
+      lsLookup[k] = {
+        ...prev,
+        name: prev.name || p['MP Name'],
+        party: prev.party || p['Party'],
+        att: p['Attendance %'],
+        q: p['Questions Asked'],
+        constKey: prev.constKey || p['Constituency'],
+      };
+    });
 
     L.geoJSON(lsGeo, {
       style: feat => {
@@ -1334,13 +1391,13 @@ async function updateIndiaMap() {
         const p = feat.properties || {};
         const mp = lsLookup[normConst(p.ls_name)];
         const tip = mp
-          ? `<strong>${p.ls_name}</strong> (${p.state})<br/>MP: <strong>${mp['Candidate']}</strong> (${mp['Party']})<br/>Cases: ${mp['Criminal Cases']} | Assets: ${mp['Assets Display'] || '—'}<br/><em>Click for full profile</em>`
+          ? `<strong>${p.ls_name}</strong> (${p.state})<br/>MP: <strong>${mp.name}</strong> (${mp.party || '—'})${mp.att ? `<br/>Attendance: ${mp.att}% | Questions: ${mp.q ?? 0}` : ''}${mp.assets ? `<br/>Assets: ${mp.assets}` : ''}<br/><em>Click for full profile</em>`
           : `<strong>${p.ls_name}</strong> (${p.state})<br/>Lok Sabha Constituency`;
         layer.bindTooltip(tip, { sticky: true });
         layer.on('mouseover', () => layer.setStyle({ weight: 2, color: '#e8650a', fillOpacity: 0.8 }));
         layer.on('mouseout', () => layer.setStyle({ weight: 0.8, color: '#ffffff', fillOpacity: mp ? 0.55 : 0.25 }));
         layer.on('click', () => {
-          openProfileModal(mp ? mp['Constituency'] : p.ls_name, 'LS');
+          openProfileModal(mp ? mp.constKey : p.ls_name, 'LS');
         });
       },
     }).addTo(indiaLayerGroup);
@@ -1430,15 +1487,36 @@ function setupHomeUnifiedSearch() {
   if (!input || !box) return;
 
   const index = [];
+  const lsMerged = {};
   (mynetaData.LS || []).forEach(m => {
+    lsMerged[normConst(m['Constituency'])] = {
+      constKey: m['Constituency'] || '',
+      name: m['Candidate'] || '',
+      party: m['Party'] || '',
+      state: '',
+      sub: `Cases: ${m['Criminal Cases']}`,
+    };
+  });
+  (sansadLsData || []).forEach(s => {
+    const k = normConst(s.constituency);
+    const prev = lsMerged[k] || {};
+    lsMerged[k] = {
+      constKey: s.constituency || prev.constKey || '',
+      name: s.name || prev.name || '',
+      party: s.party_short || s.party_full || prev.party || '',
+      state: s.state || prev.state || '',
+      sub: prev.sub || (s.state || ''),
+    };
+  });
+  Object.values(lsMerged).forEach(m => {
     index.push({
       scope: 'LS',
       mode: 'LS',
-      constKey: m['Constituency'] || '',
-      title: `${m['Candidate']} — ${m['Constituency']}`,
-      sub: `Lok Sabha MP • ${m['Party']} • Cases: ${m['Criminal Cases']}`,
+      constKey: m.constKey,
+      title: `${m.name} — ${m.constKey}`,
+      sub: `Lok Sabha MP • ${m.party}${m.state ? ` • ${m.state}` : ''}${m.sub && m.sub !== m.state ? ` • ${m.sub}` : ''}`,
       badge: 'Lok Sabha',
-      haystack: `${m['Candidate']} ${m['Constituency']} ${m['Party']} lok sabha mp`.toLowerCase(),
+      haystack: `${m.name} ${m.constKey} ${m.party} ${m.state} lok sabha mp`.toLowerCase(),
     });
   });
   (upVidhanData || []).forEach(u => {
