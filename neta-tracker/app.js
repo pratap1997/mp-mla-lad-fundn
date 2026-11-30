@@ -27,7 +27,11 @@ let mapLayerGroup = null;
 let mpLayerGroup = null;
 let showMpSeats = false;
 let activeMapState = 'ALL';
-let geoCache = { states: null, up: null, raj: null, mp: null };
+let geoCache = { states: null, up: null, raj: null, mp: null, indiaLs: null, indiaAc: null };
+let indiaMap = null;
+let indiaLayerGroup = null;
+let indiaHighlightLayer = null;
+let indiaMapMode = 'LS';
 let mynetaData = { UP: [], RAJ: [], LS: [] };
 let upVidhanData = [];
 let nevaActiveness = [];
@@ -738,7 +742,26 @@ function renderRajData(rows) {
 async function init() {
   applyLanguage(lang);
   setupModal();
+  initIndiaMap();
   initMap();
+
+  document.querySelectorAll('.map-btn[data-india-mode]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.map-btn[data-india-mode]').forEach(b => b.classList.remove('is-active'));
+      btn.classList.add('is-active');
+      indiaMapMode = btn.getAttribute('data-india-mode') || 'LS';
+      updateIndiaMap();
+    });
+  });
+  document.querySelectorAll('.map-btn[data-india-zoom]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      if (!indiaMap) return;
+      const z = btn.getAttribute('data-india-zoom');
+      if (z === 'UP') indiaMap.setView([26.85, 80.9], 7);
+      else if (z === 'RAJ') indiaMap.setView([26.9, 73.8], 7);
+      else indiaMap.setView([22.8, 79.5], 5);
+    });
+  });
 
   document.getElementById('lang-toggle')?.addEventListener('click', () => {
     applyLanguage(lang === 'en' ? 'hi' : 'en');
@@ -774,6 +797,8 @@ async function init() {
   populateProfileDropdown();
   renderProfiles();
   renderActivenessSection();
+  updateIndiaMap();
+  setupHomeUnifiedSearch();
 
   document.querySelectorAll('.profile-tab').forEach(btn => {
     btn.addEventListener('click', () => {
@@ -1145,6 +1170,215 @@ function renderActivenessSection() {
       },
     });
   }
+}
+
+// ── Homepage India Constituency Map (Lok Sabha & Vidhan Sabha) ─
+function normConst(s) {
+  return (s || '').toLowerCase().replace(/\s*\(sc\)|\s*\(st\)/g, '').replace(/[^a-z0-9]/g, '');
+}
+
+function initIndiaMap() {
+  const el = document.getElementById('india-constituency-map');
+  if (!el || indiaMap) return;
+  indiaMap = L.map(el).setView([22.8, 79.5], 5);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '&copy; OpenStreetMap contributors | Boundaries: DataMeet &amp; 2024 Maps Supplement',
+    maxZoom: 13,
+  }).addTo(indiaMap);
+  indiaLayerGroup = L.layerGroup().addTo(indiaMap);
+  indiaHighlightLayer = L.layerGroup().addTo(indiaMap);
+}
+
+async function updateIndiaMap() {
+  if (!indiaMap || !indiaLayerGroup) return;
+  indiaLayerGroup.clearLayers();
+  indiaHighlightLayer?.clearLayers();
+  const base = import.meta.env.BASE_URL || '/';
+
+  if (indiaMapMode === 'LS') {
+    const lsGeo = await fetchGeo('indiaLs', `${base}geo/india_ls_2024.geojson`);
+    if (!lsGeo) return;
+    const lsLookup = {};
+    (mynetaData.LS || []).forEach(m => { lsLookup[normConst(m['Constituency'])] = m; });
+
+    L.geoJSON(lsGeo, {
+      style: feat => {
+        const mp = lsLookup[normConst(feat.properties?.ls_name)];
+        return {
+          color: '#ffffff',
+          weight: 0.8,
+          fillColor: mp ? '#1a4fa0' : '#94a3b8',
+          fillOpacity: mp ? 0.55 : 0.25,
+        };
+      },
+      onEachFeature: (feat, layer) => {
+        const p = feat.properties || {};
+        const mp = lsLookup[normConst(p.ls_name)];
+        const tip = mp
+          ? `<strong>${p.ls_name}</strong> (${p.state})<br/>MP: <strong>${mp['Candidate']}</strong> (${mp['Party']})<br/>Cases: ${mp['Criminal Cases']} | Assets: ${mp['Assets Display'] || '—'}<br/><em>Click for full profile</em>`
+          : `<strong>${p.ls_name}</strong> (${p.state})<br/>Lok Sabha Constituency`;
+        layer.bindTooltip(tip, { sticky: true });
+        layer.on('mouseover', () => layer.setStyle({ weight: 2, color: '#e8650a', fillOpacity: 0.8 }));
+        layer.on('mouseout', () => layer.setStyle({ weight: 0.8, color: '#ffffff', fillOpacity: mp ? 0.55 : 0.25 }));
+        layer.on('click', () => {
+          openProfileModal(mp ? mp['Constituency'] : p.ls_name, 'LS');
+        });
+      },
+    }).addTo(indiaLayerGroup);
+    return;
+  }
+
+  const acGeo = await fetchGeo('indiaAc', `${base}geo/india_ac.geojson`);
+  if (!acGeo) return;
+  const upLookup = {};
+  (upVidhanData || []).forEach(u => { upLookup[normConst(u.ac_name_en)] = u; });
+  const upMnLookup = {};
+  (mynetaData.UP || []).forEach(m => { upMnLookup[normConst(m['Constituency'])] = m; });
+  const rajMnLookup = {};
+  (mynetaData.RAJ || []).forEach(m => { rajMnLookup[normConst(m['Constituency'])] = m; });
+
+  L.geoJSON(acGeo, {
+    style: feat => {
+      const p = feat.properties || {};
+      const st = (p.state || '').toUpperCase();
+      const k = normConst(p.ac_name);
+      const isUp = st.includes('UTTAR PRADESH') && (upLookup[k] || upMnLookup[k]);
+      const isRaj = st.includes('RAJASTHAN') && rajMnLookup[k];
+      return {
+        color: '#ffffff',
+        weight: 0.5,
+        fillColor: isUp ? '#059669' : (isRaj ? '#d97706' : '#94a3b8'),
+        fillOpacity: (isUp || isRaj) ? 0.6 : 0.22,
+      };
+    },
+    onEachFeature: (feat, layer) => {
+      const p = feat.properties || {};
+      const st = (p.state || '').toUpperCase();
+      const k = normConst(p.ac_name);
+      const isUp = st.includes('UTTAR PRADESH');
+      const isRaj = st.includes('RAJASTHAN');
+      const vs = isUp ? upLookup[k] : null;
+      const mn = isUp ? upMnLookup[k] : (isRaj ? rajMnLookup[k] : null);
+      const netaLabel = vs ? `${vs.mla_name_en} (${vs.party_short || vs.party_en})` : (mn ? `${mn['Candidate']} (${mn['Party']})` : '');
+      const tip = `<strong>${p.ac_name}</strong> (${p.state})<br/>Lok Sabha: ${p.pc_name || '—'}${netaLabel ? `<br/>MLA: <strong>${netaLabel}</strong><br/><em>Click for full profile</em>` : ''}`;
+      layer.bindTooltip(tip, { sticky: true });
+      layer.on('mouseover', () => layer.setStyle({ weight: 2, color: '#e8650a', fillOpacity: 0.82 }));
+      layer.on('mouseout', () => layer.setStyle({ weight: 0.5, color: '#ffffff', fillOpacity: (vs || mn) ? 0.6 : 0.22 }));
+      layer.on('click', () => {
+        if (isUp) openProfileModal(vs ? vs.ac_name_en : (mn ? mn['Constituency'] : p.ac_name), 'UP');
+        else if (isRaj) openProfileModal(mn ? mn['Constituency'] : p.ac_name, 'RAJ');
+        else renderWholesomeModal({
+          titleText: `${p.ac_name} (${p.state})`,
+          vs: null,
+          myneta: null,
+          neva: null,
+          ladRows: [],
+          fallbackDistrict: `Lok Sabha: ${p.pc_name || '—'}`,
+          fallbackHouse: 'Vidhan Sabha',
+        });
+      });
+    },
+  }).addTo(indiaLayerGroup);
+}
+
+async function focusConstituencyOnMap(mode, constName) {
+  if (!indiaMap) return;
+  if (indiaMapMode !== mode) {
+    indiaMapMode = mode;
+    document.querySelectorAll('.map-btn[data-india-mode]').forEach(b => {
+      b.classList.toggle('is-active', b.getAttribute('data-india-mode') === mode);
+    });
+    await updateIndiaMap();
+  }
+  const base = import.meta.env.BASE_URL || '/';
+  const geo = mode === 'LS'
+    ? await fetchGeo('indiaLs', `${base}geo/india_ls_2024.geojson`)
+    : await fetchGeo('indiaAc', `${base}geo/india_ac.geojson`);
+  if (!geo) return;
+  const target = normConst(constName);
+  const feat = geo.features.find(f => normConst(mode === 'LS' ? f.properties?.ls_name : f.properties?.ac_name) === target);
+  if (!feat) return;
+  indiaHighlightLayer?.clearLayers();
+  const hl = L.geoJSON(feat, {
+    style: { color: '#e8650a', weight: 3, fillColor: '#fbbf24', fillOpacity: 0.45 },
+  }).addTo(indiaHighlightLayer);
+  indiaMap.fitBounds(hl.getBounds(), { maxZoom: 9, padding: [30, 30] });
+}
+
+function setupHomeUnifiedSearch() {
+  const input = document.getElementById('home-neta-search');
+  const box = document.getElementById('home-search-results');
+  if (!input || !box) return;
+
+  const index = [];
+  (mynetaData.LS || []).forEach(m => {
+    index.push({
+      scope: 'LS',
+      mode: 'LS',
+      constKey: m['Constituency'] || '',
+      title: `${m['Candidate']} — ${m['Constituency']}`,
+      sub: `Lok Sabha MP • ${m['Party']} • Cases: ${m['Criminal Cases']}`,
+      badge: 'Lok Sabha',
+      haystack: `${m['Candidate']} ${m['Constituency']} ${m['Party']} lok sabha mp`.toLowerCase(),
+    });
+  });
+  (upVidhanData || []).forEach(u => {
+    index.push({
+      scope: 'UP',
+      mode: 'AC',
+      constKey: u.ac_name_en || '',
+      title: `${u.mla_name_en} (${u.mla_name_hi}) — ${u.ac_name_en}`,
+      sub: `UP Vidhan Sabha • ${u.district_en} • ${u.party_short || u.party_en}`,
+      badge: 'UP MLA',
+      haystack: `${u.mla_name_en} ${u.mla_name_hi} ${u.ac_name_en} ${u.ac_name_hi} ${u.district_en} ${u.party_short} ${u.party_en} vidhan sabha mla`.toLowerCase(),
+    });
+  });
+  (mynetaData.RAJ || []).forEach(m => {
+    index.push({
+      scope: 'RAJ',
+      mode: 'AC',
+      constKey: m['Constituency'] || '',
+      title: `${m['Candidate']} — ${m['Constituency']}`,
+      sub: `Rajasthan Vidhan Sabha • ${m['Party']} • Cases: ${m['Criminal Cases']}`,
+      badge: 'Raj MLA',
+      haystack: `${m['Candidate']} ${m['Constituency']} ${m['Party']} rajasthan vidhan sabha mla`.toLowerCase(),
+    });
+  });
+
+  input.addEventListener('input', debounce(() => {
+    const q = input.value.trim().toLowerCase();
+    if (q.length < 2) { box.hidden = true; return; }
+    const hits = index.filter(it => it.haystack.includes(q)).slice(0, 15);
+    if (!hits.length) {
+      box.innerHTML = '<div style="padding:.75rem 1rem;font-size:.84rem;color:var(--color-text-muted)">No matching MP, MLA, or constituency found.</div>';
+      box.hidden = false;
+      return;
+    }
+    box.innerHTML = hits.map((h, i) => `
+      <button type="button" class="home-search-item" data-idx="${i}">
+        <div>
+          <div class="home-search-title">${h.title}</div>
+          <div class="home-search-sub">${h.sub}</div>
+        </div>
+        <span class="house-badge house-badge--vs">${h.badge}</span>
+      </button>
+    `).join('');
+    box.hidden = false;
+    box.querySelectorAll('.home-search-item').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const hit = hits[Number(btn.getAttribute('data-idx'))];
+        if (!hit) return;
+        box.hidden = true;
+        input.value = hit.title;
+        focusConstituencyOnMap(hit.mode, hit.constKey);
+        openProfileModal(hit.constKey, hit.scope);
+      });
+    });
+  }, 180));
+
+  document.addEventListener('click', e => {
+    if (!e.target.closest('.home-search-wrap')) box.hidden = true;
+  });
 }
 
 function debounce(fn, ms) {

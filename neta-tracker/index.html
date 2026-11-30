@@ -86,6 +86,39 @@
         </div>
       </section>
 
+      <section class="section" id="india-explorer">
+        <div class="container">
+          <div class="section-header map-header">
+            <div>
+              <h2 class="section-title" data-i18n="secIndiaMapTitle">India Constituency Map — Lok Sabha &amp; Vidhan Sabha</h2>
+              <p class="section-desc" data-i18n="secIndiaMapDesc">Search any MP, MLA, Lok Sabha, or Vidhan Sabha constituency and click any seat on the map for full profile &amp; activeness</p>
+            </div>
+            <div class="map-controls" role="group" aria-label="Constituency map layer">
+              <button type="button" class="map-btn is-active" data-india-mode="LS">Lok Sabha (543 Seats)</button>
+              <button type="button" class="map-btn" data-india-mode="AC">Vidhan Sabha (All India)</button>
+              <button type="button" class="map-btn" data-india-zoom="IN">All India</button>
+              <button type="button" class="map-btn" data-india-zoom="UP">UP</button>
+              <button type="button" class="map-btn" data-india-zoom="RAJ">Rajasthan</button>
+            </div>
+          </div>
+
+          <div class="filter-bar">
+            <div class="home-search-wrap">
+              <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+              <input type="text" id="home-neta-search" class="search-input" placeholder="Search MP / MLA name, Lok Sabha seat, or Vidhan Sabha constituency..." autocomplete="off" />
+              <div id="home-search-results" class="home-search-results" hidden></div>
+            </div>
+          </div>
+
+          <div id="india-constituency-map" class="india-map-box" role="region" aria-label="India Lok Sabha and Vidhan Sabha constituency map"></div>
+          <div class="map-legend">
+            <span><i class="dot dot--green"></i> Profile + NeVA / LAD Data Linked</span>
+            <span><i class="dot dot--amber"></i> MyNeta Affidavit Linked</span>
+            <span>Base: OpenStreetMap | Boundaries: DataMeet &amp; 2024 Maps Supplement (shijithpk)</span>
+          </div>
+        </div>
+      </section>
+
       <section class="section" id="mla-data">
         <div class="container">
           <div class="section-header">
