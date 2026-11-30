@@ -35,6 +35,8 @@ let indiaMapMode = 'LS';
 let mynetaData = { UP: [], RAJ: [], LS: [] };
 let upVidhanData = [];
 let nevaActiveness = [];
+let sansadLsData = [];
+let prsLsData = [];
 let nevaQuestions = null;
 let nevaQuestionsPromise = null;
 let activeProfileScope = 'UP';
@@ -271,7 +273,7 @@ function findNevaMatch(rawName, vs, myneta) {
   }) || null;
 }
 
-function renderWholesomeModal({ titleText, vs, myneta, neva, ladRows, fallbackDistrict, fallbackHouse }) {
+function renderWholesomeModal({ titleText, vs, myneta, neva, sansad, prs, ladRows, fallbackDistrict, fallbackHouse }) {
   const modal = document.getElementById('mla-modal');
   const title = document.getElementById('modal-title');
   const body = document.getElementById('modal-body');
@@ -279,13 +281,14 @@ function renderWholesomeModal({ titleText, vs, myneta, neva, ladRows, fallbackDi
 
   const displayName = neva?.name_en
     ? `${neva.name_en} (${neva.name_hi || vs?.mla_name_hi || ''})`
-    : (vs ? `${vs.mla_name_en} (${vs.mla_name_hi})` : (myneta ? myneta['Candidate'] : titleText));
+    : (vs ? `${vs.mla_name_en} (${vs.mla_name_hi})` : (sansad?.name || myneta?.['Candidate'] || prs?.['MP Name'] || titleText));
   title.textContent = displayName;
 
-  const district = fallbackDistrict || vs?.district_en || '—';
-  const party = vs?.party_short || vs?.party_en || neva?.party_hi || myneta?.['Party'] || '—';
-  const constituency = vs ? `${vs.ac_name_en} (${vs.ac_name_hi})` : (myneta?.['Constituency'] || neva?.constituency_hi || '—');
-  const searchQuery = encodeURIComponent(`${neva?.name_en || vs?.mla_name_en || myneta?.['Candidate'] || titleText} ${constituency} MLA MP`);
+  const district = fallbackDistrict || vs?.district_en || sansad?.state || prs?.['State'] || '—';
+  const party = vs?.party_short || vs?.party_en || neva?.party_hi || sansad?.party_short || sansad?.party_full || myneta?.['Party'] || prs?.['Party'] || '—';
+  const constituency = vs ? `${vs.ac_name_en} (${vs.ac_name_hi})` : (sansad?.constituency || myneta?.['Constituency'] || neva?.constituency_hi || prs?.['Constituency'] || '—');
+  const searchQuery = encodeURIComponent(`${neva?.name_en || vs?.mla_name_en || sansad?.name || myneta?.['Candidate'] || titleText} ${constituency} MLA MP`);
+  const photoUrl = neva?.photo_url || sansad?.photo_url || '';
 
   const totAlloc = (ladRows || []).reduce((s, r) => s + num(r['Allocated Funds (Lakhs)']), 0);
   const totSpent = (ladRows || []).reduce((s, r) => s + num(r['Expenditure (Lakhs)']), 0);
@@ -293,6 +296,15 @@ function renderWholesomeModal({ titleText, vs, myneta, neva, ladRows, fallbackDi
   const qTotal = neva ? Number(neva.q_total_18 || 0) : null;
   const nTotal = neva ? Number(neva.notices_18 || 0) : null;
   const cases = myneta ? Number(myneta['Criminal Cases'] || 0) : null;
+  const socialUrl = (val, baseUrl) => {
+    if (!val) return '';
+    const v = val.trim();
+    if (!v || v.toLowerCase() === 'nil' || v.toLowerCase() === 'na') return '';
+    return /^https?:\/\//i.test(v) ? v : `${baseUrl}${v.replace(/^@/, '')}`;
+  };
+  const twUrl = socialUrl(sansad?.twitter, 'https://x.com/');
+  const fbUrl = socialUrl(sansad?.facebook, 'https://facebook.com/');
+  const igUrl = socialUrl(sansad?.instagram, 'https://instagram.com/');
 
   let yearData = {};
   if (neva?.q_by_year_json) {
@@ -302,28 +314,30 @@ function renderWholesomeModal({ titleText, vs, myneta, neva, ladRows, fallbackDi
 
   body.innerHTML = `
     <div class="profile-hero">
-      ${neva?.photo_url ? `<img src="${neva.photo_url}" alt="${displayName}" class="profile-photo" loading="lazy" />` : ''}
+      ${photoUrl ? `<img src="${photoUrl}" alt="${displayName}" class="profile-photo" loading="lazy" />` : ''}
       <div class="profile-meta">
-        <div style="font-size:.9rem;font-weight:700;color:var(--color-text)">${constituency}</div>
-        <div style="font-size:.82rem;color:var(--color-text-secondary)">District: ${district} &nbsp;|&nbsp; Party: ${party} &nbsp;|&nbsp; ${fallbackHouse || (vs ? 'Vidhan Sabha' : 'Legislature')}</div>
+        <div class="profile-meta-row">
+          <span class="profile-const">${constituency}</span>
+          <span class="profile-party-badge">${party}</span>
+        </div>
+        <div class="profile-meta-sub">${fallbackHouse || (vs ? 'Vidhan Sabha (MLA)' : 'Legislature')} &middot; ${district}</div>
         <div class="profile-links">
-          ${vs?.profile_url ? `<a href="${vs.profile_url}" target="_blank" rel="noopener noreferrer" class="profile-link-pill">Vidhan Sabha Bio</a>` : ''}
-          ${neva?.neva_url ? `<a href="${neva.neva_url}" target="_blank" rel="noopener noreferrer" class="profile-link-pill">UP NeVA</a>` : ''}
-          ${myneta?.['MyNeta URL'] ? `<a href="${myneta['MyNeta URL']}" target="_blank" rel="noopener noreferrer" class="profile-link-pill">MyNeta Affidavit</a>` : ''}
-          <a href="https://x.com/search?q=${searchQuery}" target="_blank" rel="noopener noreferrer" class="profile-link-pill">X / Twitter</a>
-          <a href="https://news.google.com/search?q=${searchQuery}" target="_blank" rel="noopener noreferrer" class="profile-link-pill">News</a>
+          ${twUrl ? `<a href="${twUrl}" target="_blank" rel="noopener noreferrer" class="profile-link-pill">X / Twitter &rarr;</a>` : `<a href="https://x.com/search?q=${searchQuery}" target="_blank" rel="noopener noreferrer" class="profile-link-pill">X / Twitter &rarr;</a>`}
+          ${fbUrl ? `<a href="${fbUrl}" target="_blank" rel="noopener noreferrer" class="profile-link-pill">Facebook &rarr;</a>` : ''}
+          ${igUrl ? `<a href="${igUrl}" target="_blank" rel="noopener noreferrer" class="profile-link-pill">Instagram &rarr;</a>` : ''}
+          <a href="https://news.google.com/search?q=${searchQuery}" target="_blank" rel="noopener noreferrer" class="profile-link-pill">News &rarr;</a>
         </div>
       </div>
     </div>
 
     <div class="modal-snapshot">
       <div class="modal-snap-cell">
-        <span class="modal-snap-val">${ladRows?.length ? `₹${fmt(totSpent)}L` : '—'}</span>
-        <span class="modal-snap-lbl">LAD Spent (${utilPct})</span>
+        <span class="modal-snap-val">${ladRows?.length ? `₹${fmt(totSpent)}L` : (sansad?.terms ? `${sansad.terms} Term(s)` : '—')}</span>
+        <span class="modal-snap-lbl">${ladRows?.length ? `LAD Spent (${utilPct})` : 'Lok Sabha Terms'}</span>
       </div>
       <div class="modal-snap-cell">
-        <span class="modal-snap-val">${neva ? `${qTotal} Q / ${nTotal} N` : '—'}</span>
-        <span class="modal-snap-lbl">Questions / Notices</span>
+        <span class="modal-snap-val">${neva ? `${qTotal} Q / ${nTotal} N` : (prs ? `${prs['Questions Asked'] || 0} Q / ${prs['Debates'] || 0} D` : '—')}</span>
+        <span class="modal-snap-lbl">${neva ? 'Questions / Notices' : (prs ? `Questions / Debates (${prs['Attendance %'] || '—'}% Att.)` : 'Questions / Notices')}</span>
       </div>
       <div class="modal-snap-cell">
         <span class="modal-snap-val">${myneta?.['Assets Display'] || '—'}</span>
@@ -337,7 +351,7 @@ function renderWholesomeModal({ titleText, vs, myneta, neva, ladRows, fallbackDi
 
     <div class="modal-tabs" role="tablist">
       <button type="button" class="modal-tab is-active" data-mtab="funds" role="tab" aria-selected="true">Funds &amp; Overview</button>
-      <button type="button" class="modal-tab" data-mtab="activeness" role="tab" aria-selected="false">Activeness (${neva ? qTotal + nTotal : 0})</button>
+      <button type="button" class="modal-tab" data-mtab="activeness" role="tab" aria-selected="false">Activeness${neva ? ` (${qTotal}Q + ${nTotal}N)` : (prs ? ` (${prs['Questions Asked'] || 0}Q + ${prs['Debates'] || 0}D)` : '')}</button>
       <button type="button" class="modal-tab" data-mtab="bio" role="tab" aria-selected="false">Bio &amp; Affidavit</button>
     </div>
 
@@ -360,37 +374,50 @@ function renderWholesomeModal({ titleText, vs, myneta, neva, ladRows, fallbackDi
             </tbody>
           </table>
         </div>
-        <p style="margin-top:.6rem"><a href="https://github.com/pratap1997/mp-mla-lad-fundn/tree/main/Portal_Documents" target="_blank" rel="noopener noreferrer" style="color:var(--color-primary);font-weight:600">Browse Official DPR PDFs on GitHub &rarr;</a></p>
       ` : '<div style="color:var(--color-text-muted);padding:.75rem 0">Year-wise MLA-LAD fund table is available for UP Assembly MLAs and MLCs.</div>'}
     </div>
 
     <div class="modal-pane" data-mpane="activeness" hidden>
       ${neva ? `
+        <p class="modal-section-label">Assembly Activeness: 18th UP Vidhan Sabha</p>
         <div class="kpi-chips" style="margin-bottom:.75rem">
-          <div class="kpi-chip"><div class="kpi-chip-val">${neva.q_total_18}</div><div class="kpi-chip-lbl">Questions</div></div>
-          <div class="kpi-chip"><div class="kpi-chip-val">${neva.q_starred_18} / ${neva.q_unstarred_18}</div><div class="kpi-chip-lbl">Starred / Unstarred</div></div>
+          <div class="kpi-chip"><div class="kpi-chip-val">${neva.q_total_18}</div><div class="kpi-chip-lbl">Total Questions</div></div>
+          <div class="kpi-chip"><div class="kpi-chip-val">${neva.q_starred_18}</div><div class="kpi-chip-lbl">Starred (तारांकित)</div></div>
+          <div class="kpi-chip"><div class="kpi-chip-val">${neva.q_unstarred_18}</div><div class="kpi-chip-lbl">Unstarred (अतारांकित)</div></div>
+          <div class="kpi-chip"><div class="kpi-chip-val">${neva.q_short_18 || 0}</div><div class="kpi-chip-lbl">Short Notice</div></div>
           <div class="kpi-chip"><div class="kpi-chip-val">${neva.notices_18}</div><div class="kpi-chip-lbl">Notices Raised</div></div>
           <div class="kpi-chip"><div class="kpi-chip-val">${neva.committees_18}</div><div class="kpi-chip-lbl">Committees</div></div>
         </div>
         ${years.length ? `<div class="modal-chart-wrap" style="margin-bottom:.75rem"><canvas id="modal-q-chart" aria-label="Questions asked by year"></canvas></div>` : ''}
         <div id="modal-q-list"><span class="spinner"></span> Loading asked questions…</div>
-      ` : '<div style="color:var(--color-text-muted);padding:.75rem 0">NeVA Assembly activeness data is available for 18th UP Vidhan Sabha MLAs.</div>'}
+      ` : (prs ? `
+        <p class="modal-section-label">Parliamentary Activeness: 18th Lok Sabha</p>
+        <div class="kpi-chips">
+          <div class="kpi-chip"><div class="kpi-chip-val">${prs['Attendance %'] ? `${prs['Attendance %']}%` : '—'}</div><div class="kpi-chip-lbl">Attendance</div></div>
+          <div class="kpi-chip"><div class="kpi-chip-val">${prs['Questions Asked'] || 0}</div><div class="kpi-chip-lbl">Questions Asked</div></div>
+          <div class="kpi-chip"><div class="kpi-chip-val">${prs['Debates'] || 0}</div><div class="kpi-chip-lbl">Debates</div></div>
+          <div class="kpi-chip"><div class="kpi-chip-val">${prs['Private Member Bills'] || 0}</div><div class="kpi-chip-lbl">Private Member Bills</div></div>
+          ${sansad?.terms ? `<div class="kpi-chip"><div class="kpi-chip-val">${sansad.terms}</div><div class="kpi-chip-lbl">LS Terms</div></div>` : ''}
+        </div>
+      ` : '<div style="color:var(--color-text-muted);padding:.75rem 0">Activeness data is available for 18th UP Vidhan Sabha MLAs and 18th Lok Sabha MPs.</div>')}
     </div>
 
     <div class="modal-pane" data-mpane="bio" hidden>
+      <p class="modal-section-label">Personal Background &amp; Affidavit</p>
       <div class="kv-grid">
-        <div class="kv-item"><span class="kv-lbl">Father / Husband</span><span class="kv-val">${neva?.father_name || '—'}</span></div>
-        <div class="kv-item"><span class="kv-lbl">Date of Birth</span><span class="kv-val">${neva?.dob || vs?.dob || '—'}</span></div>
-        <div class="kv-item"><span class="kv-lbl">Birthplace</span><span class="kv-val">${neva?.birthplace || '—'}</span></div>
-        <div class="kv-item"><span class="kv-lbl">Category</span><span class="kv-val">${neva?.caste_category || '—'}</span></div>
-        <div class="kv-item"><span class="kv-lbl">Education</span><span class="kv-val">${myneta?.['Education'] || neva?.education || '—'}</span></div>
-        <div class="kv-item"><span class="kv-lbl">Phone</span><span class="kv-val">${neva?.phone || vs?.phone || '—'}</span></div>
-        <div class="kv-item"><span class="kv-lbl">Email</span><span class="kv-val">${neva?.email || vs?.email || '—'}</span></div>
+        <div class="kv-item"><span class="kv-lbl">Father / Husband</span><span class="kv-val">${neva?.father_name || sansad?.father_name || '—'}</span></div>
+        <div class="kv-item"><span class="kv-lbl">Date of Birth</span><span class="kv-val">${neva?.dob || vs?.dob || sansad?.dob || '—'}</span></div>
+        <div class="kv-item"><span class="kv-lbl">Birthplace</span><span class="kv-val">${neva?.birthplace || sansad?.birthplace || '—'}</span></div>
+        <div class="kv-item"><span class="kv-lbl">Category</span><span class="kv-val">${neva?.caste_category || sansad?.category || '—'}</span></div>
+        <div class="kv-item"><span class="kv-lbl">Education</span><span class="kv-val">${myneta?.['Education'] || neva?.education || sansad?.education || '—'}</span></div>
+        ${sansad?.profession ? `<div class="kv-item"><span class="kv-lbl">Profession</span><span class="kv-val">${sansad.profession}</span></div>` : ''}
+        <div class="kv-item"><span class="kv-lbl">Phone</span><span class="kv-val">${neva?.phone || vs?.phone || sansad?.phone || '—'}</span></div>
+        <div class="kv-item"><span class="kv-lbl">Email</span><span class="kv-val">${neva?.email || vs?.email || sansad?.email || '—'}</span></div>
         <div class="kv-item"><span class="kv-lbl">Declared Assets</span><span class="kv-val">${myneta?.['Assets Display'] || '—'}</span></div>
         <div class="kv-item"><span class="kv-lbl">Liabilities</span><span class="kv-val">${myneta?.['Liabilities Display'] || '—'}</span></div>
         <div class="kv-item"><span class="kv-lbl">Criminal Cases</span><span class="kv-val">${cases !== null ? cases : '—'}</span></div>
+        ${(neva?.interests || sansad?.interests) ? `<div class="kv-item kv-item--wide"><span class="kv-lbl">Interests &amp; Public Focus</span><span class="kv-val">${neva?.interests || sansad?.interests}</span></div>` : ''}
       </div>
-      ${neva?.interests ? `<div class="kv-grid" style="margin-top:.65rem"><div class="kv-item"><span class="kv-lbl">Interests &amp; Public Focus</span><span class="kv-val" style="font-weight:500">${neva.interests}</span></div></div>` : ''}
     </div>
   `;
   modal.hidden = false;
@@ -847,7 +874,7 @@ async function init() {
   });
 
   const base = import.meta.env.BASE_URL || '/';
-  const [fundRows, rajRows, upMyNeta, rajMyNeta, lsMyNeta, upVS, nevaRows] = await Promise.all([
+  const [fundRows, rajRows, upMyNeta, rajMyNeta, lsMyNeta, upVS, nevaRows, sansadRows, prsRows] = await Promise.all([
     fetchCSV(DATA_SOURCES.fund),
     fetchCSV(DATA_SOURCES.raj),
     fetchCSV(`${base}data/MyNeta_UP_2022.csv`),
@@ -855,10 +882,14 @@ async function init() {
     fetchCSV(`${base}data/MyNeta_LokSabha_2024.csv`),
     fetchCSV(`${base}data/UP_VidhanSabha_18_MLAs.csv`),
     fetchCSV(`${base}data/UP_NeVA_Member_Activeness.csv`),
+    fetchCSV(`${base}data/Sansad_LokSabha_18_MPs.csv`),
+    fetchCSV(`${base}data/PRS_LokSabha_18_Activeness.csv`),
   ]);
   mynetaData = { UP: upMyNeta, RAJ: rajMyNeta, LS: lsMyNeta };
   upVidhanData = upVS;
   nevaActiveness = nevaRows;
+  sansadLsData = sansadRows;
+  prsLsData = prsRows;
   populateProfileDropdown();
   renderProfiles();
   renderActivenessSection();
@@ -1068,6 +1099,8 @@ function openProfileModal(constKey, scope) {
   const vs = scope === 'UP' ? upVidhanData.find(u => norm(u.ac_name_en) === target) : null;
   const mn = (mynetaData[scope] || []).find(m => norm(m['Constituency']) === target);
   const neva = scope === 'UP' ? findNevaMatch(constKey, vs, mn) : null;
+  const sansad = scope === 'LS' ? sansadLsData.find(s => norm(s.constituency) === target) : null;
+  const prs = scope === 'LS' ? prsLsData.find(p => norm(p['Constituency']) === target) : null;
   const ladRows = scope === 'UP'
     ? allRows.filter(r => {
         const txt = (r['MLA Name & Constituency'] || '').toLowerCase();
@@ -1081,8 +1114,10 @@ function openProfileModal(constKey, scope) {
     vs,
     myneta: mn,
     neva,
+    sansad,
+    prs,
     ladRows,
-    fallbackDistrict: vs?.district_en || '',
+    fallbackDistrict: vs?.district_en || sansad?.state || prs?.['State'] || '',
     fallbackHouse: scope === 'LS' ? 'Lok Sabha' : 'Vidhan Sabha',
   });
 }

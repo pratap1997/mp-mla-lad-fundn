@@ -4,15 +4,18 @@
 import os
 import re
 import csv
+import socket
 import sys
 import ssl
 import html
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
+socket.setdefaulttimeout(12)
 sys.stdout.reconfigure(encoding='utf-8', line_buffering=True)
 
 OUT_CSV = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'PRS_LokSabha_18_Activeness.csv')
+PUBLIC_CSV = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'neta-tracker', 'public', 'data', 'PRS_LokSabha_18_Activeness.csv')
 BASE    = 'https://prsindia.org'
 LIST_URL = f'{BASE}/mptrack/18th-lok-sabha'
 CTX     = ssl._create_unverified_context()
@@ -64,7 +67,7 @@ def parse_mp(slug: str) -> list | None:
 def main():
     print('Fetching 18th Lok Sabha MP directory (paginated)...')
     slugs = set()
-    for p in range(0, 80):
+    for p in range(1, 90):
         try:
             page = fetch(f'{LIST_URL}?page={p}')
         except Exception:
@@ -78,7 +81,7 @@ def main():
     print(f'Found {len(slugs)} MP profile URLs. Scraping in parallel...')
 
     rows = []
-    with ThreadPoolExecutor(max_workers=16) as ex:
+    with ThreadPoolExecutor(max_workers=8) as ex:
         futs = [ex.submit(parse_mp, s) for s in slugs]
         for i, fut in enumerate(as_completed(futs), 1):
             res = fut.result()
@@ -88,12 +91,14 @@ def main():
                 print(f'  [{i}/{len(slugs)}] scraped ({len(rows)} valid)')
 
     rows.sort(key=lambda r: r[0])
-    with open(OUT_CSV, 'w', newline='', encoding='utf-8-sig') as f:
-        w = csv.writer(f)
-        w.writerow(['MP Name', 'Constituency', 'State', 'Party', 'Attendance %', 'Debates', 'Questions Asked', 'Private Member Bills', 'PRS URL'])
-        w.writerows(rows)
+    os.makedirs(os.path.dirname(PUBLIC_CSV), exist_ok=True)
+    for path in (OUT_CSV, PUBLIC_CSV):
+        with open(path, 'w', newline='', encoding='utf-8-sig') as f:
+            w = csv.writer(f)
+            w.writerow(['MP Name', 'Constituency', 'State', 'Party', 'Attendance %', 'Debates', 'Questions Asked', 'Private Member Bills', 'PRS URL'])
+            w.writerows(rows)
 
-    print(f'Saved {len(rows)} MP activeness profiles -> {OUT_CSV}')
+    print(f'Saved {len(rows)} MP activeness profiles -> {OUT_CSV} & {PUBLIC_CSV}')
 
 
 if __name__ == '__main__':
