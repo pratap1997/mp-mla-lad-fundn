@@ -120,9 +120,15 @@
 
       <section class="section" id="mla-data">
         <div class="container">
-          <div class="section-header">
-            <h2 class="section-title" data-i18n="secMlaTitle">MLA Fund Summary</h2>
-            <p class="section-desc" data-i18n="secMlaDesc">Year-wise financial data for all 512 Uttar Pradesh MLAs and MLCs</p>
+          <div class="section-header map-header">
+            <div>
+              <h2 class="section-title" data-i18n="secMlaTitle">MLA Fund Summary &amp; Rankings</h2>
+              <p class="section-desc" data-i18n="secMlaDesc">Year-wise financial data and performance rankings for all 512 Uttar Pradesh MLAs and MLCs</p>
+            </div>
+            <div class="map-controls" role="tablist" aria-label="MLA fund view">
+              <button type="button" class="map-btn is-active" data-mla-view="table" role="tab" aria-selected="true">All MLAs Table</button>
+              <button type="button" class="map-btn" data-mla-view="rankings" role="tab" aria-selected="false">Performance Rankings</button>
+            </div>
           </div>
 
           <div class="filter-bar">
@@ -148,27 +154,40 @@
             <button type="button" id="export-csv-btn" class="btn-export" data-i18n="exportCsv">Download CSV</button>
           </div>
 
-          <div class="table-wrap">
-            <table class="data-table" id="mla-table">
-              <thead>
-                <tr>
-                  <th data-i18n="thMla">MLA / Constituency</th>
-                  <th data-i18n="thHouse">House</th>
-                  <th data-i18n="thYear">Year</th>
-                  <th data-i18n="thDistrict">District</th>
-                  <th class="num" data-i18n="thAlloc">Allocated (L)</th>
-                  <th class="num" data-i18n="thSanc">Sanctioned (L)</th>
-                  <th class="num" data-i18n="thSpent">Spent (L)</th>
-                  <th class="num" data-i18n="thRem">Remaining (L)</th>
-                  <th class="num" data-i18n="thUtil">Utilisation</th>
-                </tr>
-              </thead>
-              <tbody id="mla-tbody">
-                <tr><td colspan="9" class="loading-row"><span class="spinner"></span> Loading fund data...</td></tr>
-              </tbody>
-            </table>
+          <div id="mla-table-pane">
+            <div class="table-wrap">
+              <table class="data-table" id="mla-table">
+                <thead>
+                  <tr>
+                    <th data-i18n="thMla">MLA / Constituency</th>
+                    <th data-i18n="thHouse">House</th>
+                    <th data-i18n="thYear">Year</th>
+                    <th data-i18n="thDistrict">District</th>
+                    <th class="num" data-i18n="thAlloc">Allocated (L)</th>
+                    <th class="num" data-i18n="thSanc">Sanctioned (L)</th>
+                    <th class="num" data-i18n="thSpent">Spent (L)</th>
+                    <th class="num" data-i18n="thRem">Remaining (L)</th>
+                    <th class="num" data-i18n="thUtil">Utilisation</th>
+                  </tr>
+                </thead>
+                <tbody id="mla-tbody">
+                  <tr><td colspan="9" class="loading-row"><span class="spinner"></span> Loading fund data...</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="table-meta" id="table-meta"></div>
           </div>
-          <div class="table-meta" id="table-meta"></div>
+
+          <div class="ranking-grid" id="ranking-grid" hidden>
+            <div class="rank-card">
+              <div class="rank-card-header rank-card-header--green" data-i18n="topSpendersTitle">Top 10: Highest Expenditure</div>
+              <div class="rank-list" id="top-spenders"></div>
+            </div>
+            <div class="rank-card">
+              <div class="rank-card-header rank-card-header--red" data-i18n="lowSpendersTitle">Bottom 10: Lowest Utilisation</div>
+              <div class="rank-list" id="low-spenders"></div>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -278,25 +297,6 @@
             <p class="section-desc" data-i18n="secExplorerDesc">Slice, pivot, and chart 4,500+ UP &amp; Rajasthan records directly in your browser</p>
           </div>
           <div id="bi-explorer-root"></div>
-        </div>
-      </section>
-
-      <section class="section section--alt" id="works">
-        <div class="container">
-          <div class="section-header">
-            <h2 class="section-title" data-i18n="secRankTitle">Performance Rankings</h2>
-            <p class="section-desc" data-i18n="secRankDesc">Highest expenditure and lowest fund utilisation across filtered records</p>
-          </div>
-          <div class="ranking-grid" id="ranking-grid">
-            <div class="rank-card">
-              <div class="rank-card-header rank-card-header--green" data-i18n="topSpendersTitle">Top 10: Highest Expenditure</div>
-              <div class="rank-list" id="top-spenders"></div>
-            </div>
-            <div class="rank-card">
-              <div class="rank-card-header rank-card-header--red" data-i18n="lowSpendersTitle">Bottom 10: Lowest Utilisation</div>
-              <div class="rank-list" id="low-spenders"></div>
-            </div>
-          </div>
         </div>
       </section>
 

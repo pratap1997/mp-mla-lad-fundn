@@ -920,6 +920,21 @@ async function init() {
   ];
   mountExplorer(document.getElementById('bi-explorer-root'), normalizedRecords, nevaActiveness);
 
+  document.querySelectorAll('.map-btn[data-mla-view]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const view = btn.getAttribute('data-mla-view');
+      document.querySelectorAll('.map-btn[data-mla-view]').forEach(b => {
+        const active = b === btn;
+        b.classList.toggle('is-active', active);
+        b.setAttribute('aria-selected', String(active));
+      });
+      const tablePane = document.getElementById('mla-table-pane');
+      const rankGrid = document.getElementById('ranking-grid');
+      if (tablePane) tablePane.hidden = view !== 'table';
+      if (rankGrid) rankGrid.hidden = view !== 'rankings';
+    });
+  });
+
   document.getElementById('mla-search')?.addEventListener('input', debounce(applyFilters, 220));
   document.getElementById('district-filter')?.addEventListener('change', applyFilters);
   document.getElementById('year-filter')?.addEventListener('change', applyFilters);
