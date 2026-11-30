@@ -21,14 +21,11 @@
           <span class="logo-text" data-i18n="brand">Neta Tracker</span>
         </a>
         <nav class="nav-links" aria-label="Primary">
-          <a href="#overview" class="nav-link" data-i18n="navOverview">Overview</a>
-          <a href="#mla-data" class="nav-link" data-i18n="navMlas">MLAs</a>
+          <a href="#india-explorer" class="nav-link" data-i18n="navMap">India Map</a>
+          <a href="#mla-data" class="nav-link" data-i18n="navMlas">MLA Funds</a>
           <a href="#charts" class="nav-link" data-i18n="navCharts">Charts</a>
-          <a href="#map" class="nav-link" data-i18n="navMap">Map</a>
-          <a href="#explorer" class="nav-link" data-i18n="navExplorer">BI Studio</a>
-          <a href="#profiles" class="nav-link" data-i18n="navProfiles">Profiles</a>
           <a href="#activeness" class="nav-link" data-i18n="navActiveness">Activeness</a>
-          <a href="#rajasthan" class="nav-link" data-i18n="navRajasthan">Rajasthan</a>
+          <a href="#profiles" class="nav-link" data-i18n="navProfiles">Directory</a>
           <button type="button" id="lang-toggle" class="lang-toggle" aria-label="Switch language">
             <span id="lang-label">हिंदी</span>
           </button>
@@ -51,9 +48,9 @@
           <div class="hero-actions">
             <a href="#india-explorer" class="btn btn-primary">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
-              <span data-i18n="heroCtaPrimary">Search Your MLA</span>
+              <span data-i18n="heroCtaPrimary">Find Your MP / MLA</span>
             </a>
-            <a href="#explorer" class="btn btn-ghost" data-i18n="heroCtaSecondary">Open BI Studio</a>
+            <a href="#mla-data" class="btn btn-ghost">View Fund Table</a>
           </div>
 
           <div class="stats-bar" id="stats-bar">
@@ -242,69 +239,71 @@
         </div>
       </section>
 
-      <section class="section section--alt" id="flow">
+      <section class="section section--alt" id="advanced-tools">
         <div class="container">
-          <div class="section-header">
-            <h2 class="section-title" data-i18n="secFlowTitle">Fund Flow &amp; Knowledge Graph</h2>
-            <p class="section-desc" data-i18n="secFlowDesc">How public LAD funds move from state treasury to local works, and relational hierarchy</p>
-          </div>
+          <details class="advanced-drawer" id="advanced-drawer">
+            <summary class="advanced-summary">
+              <span>
+                <strong>For Analysts &amp; Journalists: Interactive Data Explorer &amp; Fund Flow</strong>
+                <span class="advanced-sub">Open drag-and-drop Graphic Walker BI Studio, district tree, and fund pipeline</span>
+              </span>
+              <span class="advanced-pill">Expand</span>
+            </summary>
 
-          <div class="flow-panel">
-            <h3 class="chart-heading" data-i18n="flowDiagramTitle">MLA-LAD Execution Pipeline</h3>
-            <svg viewBox="0 0 960 170" class="flow-svg" role="img" aria-label="MLA-LAD fund flow diagram">
-              <defs>
-                <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#1a4fa0" />
-                </marker>
-              </defs>
-              <rect x="10" y="30" width="150" height="86" rx="10" class="flow-node" />
-              <text x="85" y="65" text-anchor="middle" class="flow-title">1. State Budget</text>
-              <text x="85" y="88" text-anchor="middle" class="flow-sub">₹5 Cr / MLA / Year</text>
-              <line x1="160" y1="73" x2="198" y2="73" class="flow-edge" marker-end="url(#arrow)" />
+            <div class="advanced-body">
+              <div class="flow-panel" id="flow">
+                <h3 class="chart-heading" data-i18n="flowDiagramTitle">How MLA Funds Work (Step by Step)</h3>
+                <svg viewBox="0 0 960 170" class="flow-svg" role="img" aria-label="MLA-LAD fund flow diagram">
+                  <defs>
+                    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                      <path d="M 0 1 L 10 5 L 0 9 z" fill="#16428c" />
+                    </marker>
+                  </defs>
+                  <rect x="10" y="30" width="150" height="86" rx="10" class="flow-node" />
+                  <text x="85" y="65" text-anchor="middle" class="flow-title">1. State Budget</text>
+                  <text x="85" y="88" text-anchor="middle" class="flow-sub">₹5 Cr / MLA / Year</text>
+                  <line x1="160" y1="73" x2="198" y2="73" class="flow-edge" marker-end="url(#arrow)" />
 
-              <rect x="202" y="30" width="150" height="86" rx="10" class="flow-node" />
-              <text x="277" y="65" text-anchor="middle" class="flow-title">2. MLA Proposal</text>
-              <text x="277" y="88" text-anchor="middle" class="flow-sub">Constituency Works</text>
-              <line x1="352" y1="73" x2="390" y2="73" class="flow-edge" marker-end="url(#arrow)" />
+                  <rect x="202" y="30" width="150" height="86" rx="10" class="flow-node" />
+                  <text x="277" y="65" text-anchor="middle" class="flow-title">2. MLA Proposal</text>
+                  <text x="277" y="88" text-anchor="middle" class="flow-sub">Constituency Works</text>
+                  <line x1="352" y1="73" x2="390" y2="73" class="flow-edge" marker-end="url(#arrow)" />
 
-              <rect x="394" y="30" width="150" height="86" rx="10" class="flow-node" />
-              <text x="469" y="65" text-anchor="middle" class="flow-title">3. Nodal District</text>
-              <text x="469" y="88" text-anchor="middle" class="flow-sub">DRDA Technical Check</text>
-              <line x1="544" y1="73" x2="582" y2="73" class="flow-edge" marker-end="url(#arrow)" />
+                  <rect x="394" y="30" width="150" height="86" rx="10" class="flow-node" />
+                  <text x="469" y="65" text-anchor="middle" class="flow-title">3. Nodal District</text>
+                  <text x="469" y="88" text-anchor="middle" class="flow-sub">DRDA Technical Check</text>
+                  <line x1="544" y1="73" x2="582" y2="73" class="flow-edge" marker-end="url(#arrow)" />
 
-              <rect x="586" y="30" width="150" height="86" rx="10" class="flow-node" />
-              <text x="661" y="65" text-anchor="middle" class="flow-title">4. DPR &amp; Sanction</text>
-              <text x="661" y="88" text-anchor="middle" class="flow-sub">Fund Release</text>
-              <line x1="736" y1="73" x2="774" y2="73" class="flow-edge" marker-end="url(#arrow)" />
+                  <rect x="586" y="30" width="150" height="86" rx="10" class="flow-node" />
+                  <text x="661" y="65" text-anchor="middle" class="flow-title">4. DPR &amp; Sanction</text>
+                  <text x="661" y="88" text-anchor="middle" class="flow-sub">Fund Release</text>
+                  <line x1="736" y1="73" x2="774" y2="73" class="flow-edge" marker-end="url(#arrow)" />
 
-              <rect x="778" y="30" width="170" height="86" rx="10" class="flow-node flow-node--accent" />
-              <text x="863" y="65" text-anchor="middle" class="flow-title">5. Public Audit</text>
-              <text x="863" y="88" text-anchor="middle" class="flow-sub">DPR PDFs &amp; Photos</text>
-            </svg>
-          </div>
+                  <rect x="778" y="30" width="170" height="86" rx="10" class="flow-node flow-node--accent" />
+                  <text x="863" y="65" text-anchor="middle" class="flow-title">5. Public Audit</text>
+                  <text x="863" y="88" text-anchor="middle" class="flow-sub">DPR PDFs &amp; Photos</text>
+                </svg>
+              </div>
 
-          <div class="graphify-panel">
-            <h3 class="chart-heading" data-i18n="graphifyTitle">Graphify Relational Explorer (State &rarr; House &rarr; District &rarr; MLA)</h3>
-            <div id="graphify-tree" class="graphify-tree"></div>
-          </div>
-        </div>
-      </section>
+              <div class="graphify-panel">
+                <h3 class="chart-heading" data-i18n="graphifyTitle">District-by-District Breakdown (State &rarr; House &rarr; District &rarr; MLA)</h3>
+                <div id="graphify-tree" class="graphify-tree"></div>
+              </div>
 
-      <section class="section" id="explorer">
-        <div class="container">
-          <div class="section-header">
-            <h2 class="section-title" data-i18n="secExplorerTitle">Interactive BI Data Studio</h2>
-            <p class="section-desc" data-i18n="secExplorerDesc">Slice, pivot, and chart 4,500+ UP &amp; Rajasthan records directly in your browser</p>
-          </div>
-          <div id="bi-explorer-root"></div>
+              <div id="explorer">
+                <h3 class="chart-heading" style="margin-bottom:.6rem" data-i18n="secExplorerTitle">Custom Chart Builder (Graphic Walker)</h3>
+                <div id="bi-explorer-root"></div>
+              </div>
+            </div>
+          </details>
         </div>
       </section>
 
       <section class="section" id="rajasthan">
         <div class="container">
           <div class="section-header">
-            <h2 class="section-title" data-i18n="secRajTitle">Rajasthan: RDPRWMS Data</h2>
-            <p class="section-desc" data-i18n="secRajDesc">Multi-scheme, multi-year MLA-LAD data from Rajasthan Rural Development portal</p>
+            <h2 class="section-title" data-i18n="secRajTitle">Rajasthan MLA Funds</h2>
+            <p class="section-desc" data-i18n="secRajDesc">Scheme-wise MLA-LAD spending from Rajasthan Rural Development portal</p>
           </div>
           <div class="raj-grid" id="raj-grid">
             <div class="loading-placeholder">Loading Rajasthan data...</div>

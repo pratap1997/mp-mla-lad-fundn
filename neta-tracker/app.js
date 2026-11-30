@@ -935,6 +935,10 @@ async function init() {
     });
   });
 
+  document.getElementById('advanced-drawer')?.addEventListener('toggle', e => {
+    if (e.currentTarget.open) setTimeout(() => window.dispatchEvent(new Event('resize')), 60);
+  });
+
   document.getElementById('mla-search')?.addEventListener('input', debounce(applyFilters, 220));
   document.getElementById('district-filter')?.addEventListener('change', applyFilters);
   document.getElementById('year-filter')?.addEventListener('change', applyFilters);
