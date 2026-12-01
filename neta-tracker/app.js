@@ -1300,9 +1300,9 @@ function initIndiaMap() {
     maxBoundsViscosity: 0.85,
     minZoom: 4,
     maxZoom: 12,
-  }).setView([22.8, 79.5], 5);
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
-    attribution: '&copy; OpenStreetMap &amp; CARTO | Boundaries: DataMeet &amp; 2024 Maps Supplement',
+  }).fitBounds([[6.8, 68.2], [36.8, 97.4]]);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '&copy; OpenStreetMap contributors | Boundaries: DataMeet &amp; 2024 Maps Supplement',
     maxZoom: 12,
   }).addTo(indiaMap);
   indiaLayerGroup = L.layerGroup().addTo(indiaMap);
