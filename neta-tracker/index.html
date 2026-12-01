@@ -108,10 +108,11 @@
 
           <div id="india-constituency-map" class="india-map-box" role="region" aria-label="India Lok Sabha and Vidhan Sabha constituency map"></div>
           <div class="map-legend">
-            <span>Green: Profile + NeVA / LAD Linked</span>
-            <span>Blue / Amber: MyNeta Affidavit Linked</span>
-            <span>Base: OpenStreetMap | Boundaries: DataMeet &amp; 2024 Maps Supplement</span>
+            <span>Blue: Lok Sabha (543 Seats)</span>
+            <span>Green / Amber: Vidhan Sabha Linked</span>
+            <span>Click any seat on the map for profile &amp; MP + MLA view</span>
           </div>
+          <div id="two-reps-card" class="two-reps-card" hidden></div>
         </div>
       </section>
 
@@ -211,30 +212,6 @@
               <h3 class="chart-heading" data-i18n="chartDistTitle">Top 10 Districts by Expenditure (Cr)</h3>
               <div class="chart-canvas-wrap chart-canvas-wrap--tall"><canvas id="district-chart" aria-label="Top 10 districts by expenditure horizontal bar chart"></canvas></div>
             </div>
-          </div>
-        </div>
-      </section>
-
-      <section class="section" id="map">
-        <div class="container">
-          <div class="section-header map-header">
-            <div>
-              <h2 class="section-title" data-i18n="secMapTitle">District Utilisation Map</h2>
-              <p class="section-desc" data-i18n="secMapDesc">Interactive geographic view of fund allocation and spending across UP &amp; Rajasthan districts</p>
-            </div>
-            <div class="map-controls" role="group" aria-label="State filter for map">
-              <button type="button" class="map-btn is-active" data-map-state="ALL" data-i18n="mapAll">All States</button>
-              <button type="button" class="map-btn" data-map-state="UP" data-i18n="mapUp">Uttar Pradesh</button>
-              <button type="button" class="map-btn" data-map-state="RAJ" data-i18n="mapRaj">Rajasthan</button>
-              <button type="button" class="map-btn" id="toggle-mp-layer">2024 MP Seats</button>
-            </div>
-          </div>
-          <div id="district-map" class="map-box" role="region" aria-label="District fund utilization map"></div>
-          <div class="map-legend">
-            <span>&ge; 80% utilised (Green)</span>
-            <span>50 to 79% utilised (Amber)</span>
-            <span>&lt; 50% utilised (Red)</span>
-            <span>Base: OpenStreetMap | Boundaries: DataMeet / Indian Shapefiles &amp; 2024 Maps Supplement</span>
           </div>
         </div>
       </section>
@@ -377,6 +354,18 @@
               <h3 class="chart-heading">Top 15 Most Active MLAs: Questions Asked (click any bar for profile)</h3>
               <div class="chart-canvas-wrap chart-canvas-wrap--tall"><canvas id="neva-top-chart" aria-label="Top 15 most active MLAs by questions asked"></canvas></div>
             </div>
+          </div>
+
+          <div class="issue-heatmap-panel" id="issue-heatmap">
+            <div class="issue-heatmap-head">
+              <div>
+                <h3 class="chart-heading">Citizen Issue Heatmap (10,004 Assembly Questions)</h3>
+                <p class="section-desc">Click any citizen topic to see top MLAs raising it and sample Assembly questions</p>
+              </div>
+              <button type="button" id="load-heatmap-btn" class="map-btn">Load Issue Heatmap</button>
+            </div>
+            <div id="issue-heatmap-grid" class="issue-heatmap-grid"></div>
+            <div id="issue-heatmap-detail" class="issue-heatmap-detail" hidden></div>
           </div>
         </div>
       </section>

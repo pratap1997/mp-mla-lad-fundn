@@ -23,17 +23,13 @@ let pieUtilChart = null;
 let pieHouseChart = null;
 let yearChart = null;
 let districtChart = null;
-let leafletMap = null;
-let mapLayerGroup = null;
-let mpLayerGroup = null;
-let showMpSeats = false;
-let activeMapState = 'ALL';
 let geoCache = { states: null, up: null, raj: null, mp: null, indiaLs: null, indiaAc: null };
 let indiaMap = null;
 let indiaLayerGroup = null;
 let indiaHighlightLayer = null;
 let indiaMapMode = 'LS';
 let mynetaData = { UP: [], RAJ: [], LS: [] };
+let mynetaHist = { UP: [], RAJ: [], LS: [] };
 let upVidhanData = [];
 let nevaActiveness = [];
 let sansadLsData = [];
@@ -276,7 +272,15 @@ function findNevaMatch(rawName, vs, myneta) {
   }) || null;
 }
 
-function renderWholesomeModal({ titleText, vs, myneta, neva, sansad, prs, wiki, social, ladRows, fallbackDistrict, fallbackHouse }) {
+function fmtCompact(v) {
+  const n = Number(v);
+  if (!n || Number.isNaN(n)) return '';
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`;
+  if (n >= 1_000) return `${(n / 1_000).toFixed(1).replace(/\.0$/, '')}K`;
+  return String(n);
+}
+
+function renderWholesomeModal({ titleText, vs, myneta, mynetaPrev, neva, sansad, prs, wiki, social, ladRows, fallbackDistrict, fallbackHouse }) {
   const modal = document.getElementById('mla-modal');
   const title = document.getElementById('modal-title');
   const body = document.getElementById('modal-body');
@@ -309,6 +313,9 @@ function renderWholesomeModal({ titleText, vs, myneta, neva, sansad, prs, wiki, 
   const fbUrl = social?.facebook || '';
   const igUrl = social?.instagram || '';
   const webUrl = social?.website || '';
+  const twCnt = fmtCompact(social?.twitter_followers);
+  const fbCnt = fmtCompact(social?.facebook_followers);
+  const igCnt = fmtCompact(social?.instagram_followers);
 
   let yearData = {};
   if (neva?.q_by_year_json) {
@@ -326,9 +333,9 @@ function renderWholesomeModal({ titleText, vs, myneta, neva, sansad, prs, wiki, 
         </div>
         <div class="profile-meta-sub">${fallbackHouse || (vs ? 'Vidhan Sabha (MLA)' : 'Legislature')} &middot; ${district}</div>
         ${(twUrl || fbUrl || igUrl || webUrl) ? `<div class="profile-links">
-          ${twUrl ? `<a href="${twUrl}" target="_blank" rel="noopener noreferrer" class="profile-link-pill">X / Twitter &rarr;</a>` : ''}
-          ${fbUrl ? `<a href="${fbUrl}" target="_blank" rel="noopener noreferrer" class="profile-link-pill">Facebook &rarr;</a>` : ''}
-          ${igUrl ? `<a href="${igUrl}" target="_blank" rel="noopener noreferrer" class="profile-link-pill">Instagram &rarr;</a>` : ''}
+          ${twUrl ? `<a href="${twUrl}" target="_blank" rel="noopener noreferrer" class="profile-link-pill">X / Twitter${twCnt ? ` (${twCnt})` : ''} &rarr;</a>` : ''}
+          ${fbUrl ? `<a href="${fbUrl}" target="_blank" rel="noopener noreferrer" class="profile-link-pill">Facebook${fbCnt ? ` (${fbCnt})` : ''} &rarr;</a>` : ''}
+          ${igUrl ? `<a href="${igUrl}" target="_blank" rel="noopener noreferrer" class="profile-link-pill">Instagram${igCnt ? ` (${igCnt})` : ''} &rarr;</a>` : ''}
           ${webUrl ? `<a href="${webUrl}" target="_blank" rel="noopener noreferrer" class="profile-link-pill">Website &rarr;</a>` : ''}
         </div>` : ''}
       </div>
@@ -357,6 +364,7 @@ function renderWholesomeModal({ titleText, vs, myneta, neva, sansad, prs, wiki, 
       <button type="button" class="modal-tab is-active" data-mtab="funds" role="tab" aria-selected="true">Funds &amp; Overview</button>
       <button type="button" class="modal-tab" data-mtab="activeness" role="tab" aria-selected="false">Activeness${neva ? ` (${qTotal}Q + ${nTotal}N)` : (prs ? ` (${prs['Questions Asked'] || 0}Q + ${prs['Debates'] || 0}D)` : '')}</button>
       <button type="button" class="modal-tab" data-mtab="bio" role="tab" aria-selected="false">Bio &amp; Affidavit</button>
+      <button type="button" class="modal-tab" data-mtab="history" role="tab" aria-selected="false">History</button>
     </div>
 
     <div class="modal-pane" data-mpane="funds">
@@ -425,6 +433,35 @@ function renderWholesomeModal({ titleText, vs, myneta, neva, sansad, prs, wiki, 
         ${wiki?.wiki_key_years ? `<div class="kv-item"><span class="kv-lbl">Key Career Years</span><span class="kv-val">${wiki.wiki_key_years}</span></div>` : ''}
         ${wiki?.wiki_keywords ? `<div class="kv-item"><span class="kv-lbl">Key Topics</span><span class="kv-val">${wiki.wiki_keywords}</span></div>` : ''}
       </div>
+    </div>
+
+    <div class="modal-pane" data-mpane="history" hidden>
+      <p class="modal-section-label">Electoral &amp; Legislative History</p>
+      ${(() => {
+        const prevAssets = mynetaPrev ? num(mynetaPrev['Assets (INR)']) : 0;
+        const currAssets = myneta ? num(myneta['Assets (INR)']) : 0;
+        const growthPct = (prevAssets > 0 && currAssets > 0) ? (((currAssets - prevAssets) / prevAssets) * 100).toFixed(0) : null;
+        const switchedParty = mynetaPrev && myneta && (mynetaPrev['Party'] || '').toLowerCase() !== (myneta['Party'] || '').toLowerCase();
+        return `
+          <div class="kpi-chips" style="margin-bottom:.75rem">
+            ${sansad?.terms ? `<div class="kpi-chip"><div class="kpi-chip-val">${sansad.terms}</div><div class="kpi-chip-lbl">Lok Sabha Terms</div></div>` : ''}
+            ${neva?.q_total_17 !== undefined && neva?.q_total_17 !== '' ? `<div class="kpi-chip"><div class="kpi-chip-val">${neva.q_total_17} &rarr; ${neva.q_total_18}</div><div class="kpi-chip-lbl">17th vs 18th Questions</div></div>` : ''}
+            ${growthPct !== null ? `<div class="kpi-chip"><div class="kpi-chip-val">${Number(growthPct) >= 0 ? `+${growthPct}%` : `${growthPct}%`}</div><div class="kpi-chip-lbl">5-Year Asset Change</div></div>` : ''}
+            ${wiki?.wiki_key_years ? `<div class="kpi-chip"><div class="kpi-chip-val" style="font-size:.9rem">${wiki.wiki_key_years}</div><div class="kpi-chip-lbl">Key Career Years</div></div>` : ''}
+          </div>
+          ${(mynetaPrev || myneta) ? `
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead><tr><th>Election</th><th>Constituency</th><th>Party</th><th class="num">Assets</th><th class="num">Cases</th></tr></thead>
+                <tbody>
+                  ${mynetaPrev ? `<tr><td>Previous</td><td>${mynetaPrev['Constituency'] || '—'}</td><td>${mynetaPrev['Party'] || '—'}</td><td class="num">${mynetaPrev['Assets Display'] || '—'}</td><td class="num">${mynetaPrev['Criminal Cases'] ?? '—'}</td></tr>` : ''}
+                  ${myneta ? `<tr><td>Latest</td><td>${myneta['Constituency'] || '—'}</td><td>${myneta['Party'] || '—'} ${switchedParty ? '<span class="hist-badge">Party Switched</span>' : ''}</td><td class="num">${myneta['Assets Display'] || '—'} ${growthPct !== null ? `<span class="hist-badge hist-badge--up">${Number(growthPct) >= 0 ? `+${growthPct}%` : `${growthPct}%`}</span>` : ''}</td><td class="num">${myneta['Criminal Cases'] ?? '—'}</td></tr>` : ''}
+                </tbody>
+              </table>
+            </div>
+          ` : '<p style="color:var(--color-text-muted)">No prior election affidavit record matched for this representative.</p>'}
+        `;
+      })()}
     </div>
   `;
   modal.hidden = false;
@@ -670,19 +707,7 @@ function renderCharts(rows) {
   }
 }
 
-// ── OpenStreetMap + DataMeet / Indian Shapefiles Choropleth ─
-function initMap() {
-  const el = document.getElementById('district-map');
-  if (!el || leafletMap) return;
-  leafletMap = L.map(el).setView([26.9, 77.5], 6);
-  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    attribution: '&copy; OpenStreetMap contributors | Boundaries: DataMeet / Indian Shapefiles',
-    maxZoom: 13,
-  }).addTo(leafletMap);
-  mapLayerGroup = L.layerGroup().addTo(leafletMap);
-  mpLayerGroup = L.layerGroup().addTo(leafletMap);
-}
-
+// ── GeoJSON Cache Helper ────────────────────────────────────
 async function fetchGeo(key, url) {
   if (geoCache[key]) return geoCache[key];
   try {
@@ -693,88 +718,6 @@ async function fetchGeo(key, url) {
   } catch {
     return null;
   }
-}
-
-async function updateMap() {
-  if (!leafletMap || !mapLayerGroup) return;
-  mapLayerGroup.clearLayers();
-
-  const agg = {};
-  allRows.forEach(r => {
-    const raw = (r['Nodal District'] || '').trim();
-    const k = normalizeDistrictKey(raw);
-    if (!k) return;
-    if (!agg[k]) agg[k] = { name: raw, state: 'Uttar Pradesh', alloc: 0, spent: 0 };
-    agg[k].alloc += num(r['Allocated Funds (Lakhs)']);
-    agg[k].spent += num(r['Expenditure (Lakhs)']);
-  });
-  rajData.forEach(r => {
-    const raw = (r['district_filter'] || '').trim();
-    if (!raw || raw.toLowerCase() === 'all') return;
-    const k = normalizeDistrictKey(raw);
-    if (!k) return;
-    if (!agg[k]) agg[k] = { name: raw, state: 'Rajasthan', alloc: 0, spent: 0 };
-    agg[k].alloc += num(r['available_funds_lacs']);
-    agg[k].spent += num(r['financial_sanction_lacs']);
-  });
-
-  const base = import.meta.env.BASE_URL || '/';
-  const [statesGeo, upGeo, rajGeo] = await Promise.all([
-    fetchGeo('states', `${base}geo/india_states.geojson`),
-    activeMapState === 'ALL' || activeMapState === 'UP' ? fetchGeo('up', `${base}geo/up_districts.geojson`) : null,
-    activeMapState === 'ALL' || activeMapState === 'RAJ' ? fetchGeo('raj', `${base}geo/raj_districts.geojson`) : null,
-  ]);
-
-  if (statesGeo) {
-    L.geoJSON(statesGeo, {
-      style: { color: '#475569', weight: 1, fillOpacity: 0 },
-      interactive: false,
-    }).addTo(mapLayerGroup);
-  }
-
-  const renderDistrictLayer = (geo, stateLabel) => {
-    if (!geo) return;
-    L.geoJSON(geo, {
-      style: feat => {
-        const dt = feat.properties?.dtname || '';
-        const rec = agg[normalizeDistrictKey(dt)];
-        const pct = rec && rec.alloc > 0 ? Math.min(100, (rec.spent / rec.alloc) * 100) : null;
-        const fill = pct === null ? '#94a3b8' : utilColor(pct);
-        return { color: '#ffffff', weight: 1, fillColor: fill, fillOpacity: pct === null ? 0.25 : 0.65 };
-      },
-      onEachFeature: (feat, layer) => {
-        const dt = feat.properties?.dtname || 'District';
-        const rec = agg[normalizeDistrictKey(dt)];
-        const pct = rec && rec.alloc > 0 ? Math.min(100, (rec.spent / rec.alloc) * 100) : null;
-        const html = rec
-          ? `<strong>${dt}</strong> (${stateLabel})<br/>Allocated: ₹${(rec.alloc / 100).toFixed(1)} Cr<br/>Spent/Sanctioned: ₹${(rec.spent / 100).toFixed(1)} Cr<br/>Utilisation: ${pct.toFixed(1)}%`
-          : `<strong>${dt}</strong> (${stateLabel})<br/>No district-level records in filter`;
-        layer.bindPopup(html);
-        layer.on('mouseover', () => layer.setStyle({ weight: 2, color: '#0f172a', fillOpacity: 0.82 }));
-        layer.on('mouseout', () => layer.setStyle({ weight: 1, color: '#ffffff', fillOpacity: pct === null ? 0.25 : 0.65 }));
-      },
-    }).addTo(mapLayerGroup);
-  };
-
-  renderDistrictLayer(upGeo, 'Uttar Pradesh');
-  renderDistrictLayer(rajGeo, 'Rajasthan');
-}
-
-async function toggleMpLayer() {
-  if (!mpLayerGroup) return;
-  mpLayerGroup.clearLayers();
-  if (!showMpSeats) return;
-  const mpGeo = await fetchGeo('mp', 'https://raw.githubusercontent.com/shijithpk/2024_maps_supplement/main/india_ls_seats_543.geojson');
-  if (!mpGeo) return;
-  L.geoJSON(mpGeo, {
-    style: { color: '#1a4fa0', weight: 1.2, fillColor: '#1a4fa0', fillOpacity: 0.08 },
-    onEachFeature: (feat, layer) => {
-      const p = feat.properties || {};
-      const name = p.PC_NAME || p.pc_name || p.name || 'Lok Sabha Seat';
-      const st = p.ST_NAME || p.st_name || '';
-      layer.bindPopup(`<strong>${name}</strong>${st ? ` (${st})` : ''}<br/>2024 Lok Sabha Constituency`);
-    },
-  }).addTo(mpLayerGroup);
 }
 
 // ── Graphify Relational Tree ────────────────────────────────
@@ -842,7 +785,6 @@ async function init() {
   applyLanguage(lang);
   setupModal();
   initIndiaMap();
-  initMap();
 
   document.querySelectorAll('.map-btn[data-india-mode]').forEach(btn => {
     btn.addEventListener('click', () => {
@@ -866,27 +808,17 @@ async function init() {
     applyLanguage(lang === 'en' ? 'hi' : 'en');
   });
   document.getElementById('export-csv-btn')?.addEventListener('click', exportFilteredCSV);
-  document.querySelectorAll('.map-btn[data-map-state]').forEach(btn => {
-    btn.addEventListener('click', () => {
-      document.querySelectorAll('.map-btn[data-map-state]').forEach(b => b.classList.remove('is-active'));
-      btn.classList.add('is-active');
-      activeMapState = btn.getAttribute('data-map-state') || 'ALL';
-      updateMap();
-    });
-  });
-  document.getElementById('toggle-mp-layer')?.addEventListener('click', e => {
-    showMpSeats = !showMpSeats;
-    e.currentTarget.classList.toggle('is-active', showMpSeats);
-    toggleMpLayer();
-  });
 
   const base = import.meta.env.BASE_URL || '/';
-  const [fundRows, rajRows, upMyNeta, rajMyNeta, lsMyNeta, upVS, nevaRows, sansadRows, prsRows, wikiRows, socialRows] = await Promise.all([
+  const [fundRows, rajRows, upMyNeta, rajMyNeta, lsMyNeta, upMyNeta17, rajMyNeta18, lsMyNeta19, upVS, nevaRows, sansadRows, prsRows, wikiRows, socialRows] = await Promise.all([
     fetchCSV(DATA_SOURCES.fund),
     fetchCSV(DATA_SOURCES.raj),
     fetchCSV(`${base}data/MyNeta_UP_2022.csv`),
     fetchCSV(`${base}data/MyNeta_Rajasthan_2023.csv`),
     fetchCSV(`${base}data/MyNeta_LokSabha_2024.csv`),
+    fetchCSV(`${base}data/MyNeta_UP_2017.csv`),
+    fetchCSV(`${base}data/MyNeta_Rajasthan_2018.csv`),
+    fetchCSV(`${base}data/MyNeta_LokSabha_2019.csv`),
     fetchCSV(`${base}data/UP_VidhanSabha_18_MLAs.csv`),
     fetchCSV(`${base}data/UP_NeVA_Member_Activeness.csv`),
     fetchCSV(`${base}data/Sansad_LokSabha_18_MPs.csv`),
@@ -895,6 +827,7 @@ async function init() {
     fetchCSV(`${base}data/Neta_Social_Links.csv`),
   ]);
   mynetaData = { UP: upMyNeta, RAJ: rajMyNeta, LS: lsMyNeta };
+  mynetaHist = { UP: upMyNeta17, RAJ: rajMyNeta18, LS: lsMyNeta19 };
   upVidhanData = upVS;
   nevaActiveness = nevaRows;
   sansadLsData = sansadRows;
@@ -904,6 +837,7 @@ async function init() {
   populateProfileDropdown();
   renderProfiles();
   renderActivenessSection();
+  setupIssueHeatmap();
   updateIndiaMap();
   setupHomeUnifiedSearch();
   initRagChatbot({
@@ -943,8 +877,6 @@ async function init() {
     rajData = rajRows;
     renderRajData(rajRows);
   }
-
-  updateMap();
 
   const normalizedRecords = [
     ...allRows.map(r => ({
@@ -1117,6 +1049,12 @@ function openProfileModal(constKey, scope) {
   const target = norm(constKey);
   const vs = scope === 'UP' ? upVidhanData.find(u => norm(u.ac_name_en) === target) : null;
   const mn = (mynetaData[scope] || []).find(m => norm(m['Constituency']) === target);
+  const candName = (mn?.['Candidate'] || vs?.mla_name_en || '').toLowerCase().replace(/[^a-z\s]/g, '').trim();
+  const mnPrev = (mynetaHist[scope] || []).find(m => {
+    const nm = (m['Candidate'] || '').toLowerCase().replace(/[^a-z\s]/g, '').trim();
+    return (candName && nm && (nm === candName || nm.includes(candName) || candName.includes(nm)))
+      || norm(m['Constituency']) === target;
+  }) || null;
   const neva = scope === 'UP' ? findNevaMatch(constKey, vs, mn) : null;
   const sansad = scope === 'LS' ? sansadLsData.find(s => norm(s.constituency) === target) : null;
   const prs = scope === 'LS' ? prsLsData.find(p => norm(p['Constituency']) === target) : null;
@@ -1134,6 +1072,7 @@ function openProfileModal(constKey, scope) {
     titleText: constKey,
     vs,
     myneta: mn,
+    mynetaPrev: mnPrev,
     neva,
     sansad,
     prs,
@@ -1355,10 +1294,16 @@ function normConst(s) {
 function initIndiaMap() {
   const el = document.getElementById('india-constituency-map');
   if (!el || indiaMap) return;
-  indiaMap = L.map(el).setView([22.8, 79.5], 5);
-  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    attribution: '&copy; OpenStreetMap contributors | Boundaries: DataMeet &amp; 2024 Maps Supplement',
-    maxZoom: 13,
+  const indiaBounds = [[5.5, 67.0], [37.5, 98.5]];
+  indiaMap = L.map(el, {
+    maxBounds: indiaBounds,
+    maxBoundsViscosity: 0.85,
+    minZoom: 4,
+    maxZoom: 12,
+  }).setView([22.8, 79.5], 5);
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+    attribution: '&copy; OpenStreetMap &amp; CARTO | Boundaries: DataMeet &amp; 2024 Maps Supplement',
+    maxZoom: 12,
   }).addTo(indiaMap);
   indiaLayerGroup = L.layerGroup().addTo(indiaMap);
   indiaHighlightLayer = L.layerGroup().addTo(indiaMap);
@@ -1464,6 +1409,7 @@ async function updateIndiaMap() {
       layer.on('mouseover', () => layer.setStyle({ weight: 2, color: '#e8650a', fillOpacity: 0.82 }));
       layer.on('mouseout', () => layer.setStyle({ weight: 0.5, color: '#ffffff', fillOpacity: (vs || mn) ? 0.6 : 0.22 }));
       layer.on('click', () => {
+        if (p.pc_name) renderTwoRepsCard(p.ac_name, isUp ? 'UP' : (isRaj ? 'RAJ' : 'OTHER'), p.pc_name, p.state);
         if (isUp) openProfileModal(vs ? vs.ac_name_en : (mn ? mn['Constituency'] : p.ac_name), 'UP');
         else if (isRaj) openProfileModal(mn ? mn['Constituency'] : p.ac_name, 'RAJ');
         else renderWholesomeModal({
@@ -1604,6 +1550,135 @@ function setupHomeUnifiedSearch() {
 function debounce(fn, ms) {
   let t;
   return (...args) => { clearTimeout(t); t = setTimeout(() => fn(...args), ms); };
+}
+
+function renderTwoRepsCard(acName, scope, pcName, stateName) {
+  const card = document.getElementById('two-reps-card');
+  if (!card) return;
+  const acKey = normConst(acName);
+  const pcKey = normConst(pcName);
+  const sansad = sansadLsData.find(s => normConst(s.constituency) === pcKey);
+  const prs = prsLsData.find(p => normConst(p['Constituency']) === pcKey);
+  const mnLs = (mynetaData.LS || []).find(m => normConst(m['Constituency']) === pcKey);
+
+  const vs = scope === 'UP' ? upVidhanData.find(u => normConst(u.ac_name_en) === acKey) : null;
+  const mnAc = (mynetaData[scope] || []).find(m => normConst(m['Constituency']) === acKey);
+  const neva = scope === 'UP' ? findNevaMatch(acName, vs, mnAc) : null;
+
+  const mpName = sansad?.name || mnLs?.['Candidate'] || prs?.['MP Name'] || pcName;
+  const mpParty = sansad?.party_short || mnLs?.['Party'] || prs?.['Party'] || '—';
+  const mlaName = vs?.mla_name_en || mnAc?.['Candidate'] || 'Data not yet indexed';
+  const mlaParty = vs?.party_short || mnAc?.['Party'] || '—';
+
+  card.innerHTML = `
+    <div class="two-reps-head">
+      <div class="two-reps-title">My Two Representatives: ${acName} (${stateName || scope}) &amp; ${pcName} Lok Sabha</div>
+      <button type="button" class="rep-box-btn" id="close-two-reps">Hide</button>
+    </div>
+    <div class="two-reps-grid">
+      <div class="rep-box">
+        <div class="rep-box-top">
+          ${sansad?.photo_url ? `<img src="${sansad.photo_url}" alt="${mpName}" class="rep-box-photo" loading="lazy" />` : ''}
+          <div>
+            <div class="rep-box-role">Lok Sabha MP &middot; ${pcName}</div>
+            <div class="rep-box-name">${mpName}</div>
+            <div class="rep-box-sub">${mpParty}</div>
+          </div>
+        </div>
+        <div class="rep-box-stats">
+          <span>Attendance: <strong>${prs?.['Attendance %'] ? `${prs['Attendance %']}%` : '—'}</strong></span>
+          <span>Questions: <strong>${prs?.['Questions Asked'] ?? '—'}</strong></span>
+          <span>Assets: <strong>${mnLs?.['Assets Display'] || '—'}</strong></span>
+        </div>
+        <button type="button" class="rep-box-btn" id="open-tworep-mp">Open MP Profile &rarr;</button>
+      </div>
+      <div class="rep-box">
+        <div class="rep-box-top">
+          ${neva?.photo_url ? `<img src="${neva.photo_url}" alt="${mlaName}" class="rep-box-photo" loading="lazy" />` : ''}
+          <div>
+            <div class="rep-box-role">Vidhan Sabha MLA &middot; ${acName}</div>
+            <div class="rep-box-name">${mlaName}</div>
+            <div class="rep-box-sub">${mlaParty}</div>
+          </div>
+        </div>
+        <div class="rep-box-stats">
+          <span>Questions: <strong>${neva?.q_total_18 ?? '—'}</strong></span>
+          <span>Notices: <strong>${neva?.notices_18 ?? '—'}</strong></span>
+          <span>Assets: <strong>${mnAc?.['Assets Display'] || '—'}</strong></span>
+        </div>
+        ${(scope === 'UP' || scope === 'RAJ') ? `<button type="button" class="rep-box-btn" id="open-tworep-mla">Open MLA Profile &rarr;</button>` : ''}
+      </div>
+    </div>
+  `;
+  card.hidden = false;
+  document.getElementById('close-two-reps')?.addEventListener('click', () => { card.hidden = true; });
+  document.getElementById('open-tworep-mp')?.addEventListener('click', () => openProfileModal(sansad?.constituency || pcName, 'LS'));
+  document.getElementById('open-tworep-mla')?.addEventListener('click', () => openProfileModal(vs?.ac_name_en || mnAc?.['Constituency'] || acName, scope));
+}
+
+const ISSUE_TOPICS = [
+  { id: 'roads', label: 'Roads & Bridges', keys: ['सड़क', 'मार्ग', 'पुल', 'लोक निर्माण', 'राजमार्ग', 'सेतु', 'road', 'bridge'] },
+  { id: 'health', label: 'Healthcare & Hospitals', keys: ['चिकित्सा', 'स्वास्थ्य', 'अस्पताल', 'डाक्टर', 'डॉक्टर', 'रोग', 'आयुष्मान', 'medical', 'health'] },
+  { id: 'edu', label: 'Education & Schools', keys: ['शिक्षा', 'विद्यालय', 'स्कूल', 'कॉलेज', 'शिक्षक', 'विश्वविद्यालय', 'छात्र', 'school', 'education'] },
+  { id: 'agri', label: 'Farmers & Irrigation', keys: ['कृषि', 'किसान', 'सिंचाई', 'गन्ना', 'नहर', 'खाद', 'फसल', 'धान', 'गेहूं', 'farmer'] },
+  { id: 'power', label: 'Electricity & Energy', keys: ['ऊर्जा', 'बिजली', 'विद्युत', 'ट्रांसफार्मर', 'पॉवर', 'power', 'electric'] },
+  { id: 'water', label: 'Water & Sanitation', keys: ['जल', 'पेयजल', 'नल', 'सीवर', 'स्वच्छ', 'बाढ़', 'water'] },
+  { id: 'law', label: 'Law, Police & Land', keys: ['पुलिस', 'गृह', 'अपराध', 'राजस्व', 'भूमि', 'थाना', 'कानून', 'police'] },
+  { id: 'welfare', label: 'Jobs, Housing & Welfare', keys: ['रोजगार', 'आवास', 'पेंशन', 'श्रम', 'महिला', 'युवा', 'राशन', 'कल्याण'] },
+];
+
+function setupIssueHeatmap() {
+  const btn = document.getElementById('load-heatmap-btn');
+  const grid = document.getElementById('issue-heatmap-grid');
+  const detail = document.getElementById('issue-heatmap-detail');
+  if (!btn || !grid || !detail) return;
+
+  const render = async () => {
+    btn.disabled = true;
+    btn.textContent = 'Loading 10,004 questions…';
+    const qs = await loadNevaQuestions();
+    const buckets = ISSUE_TOPICS.map(t => ({ ...t, rows: [], mlaCounts: {} }));
+    for (const q of qs) {
+      const hay = `${q.subject || ''} ${q.ministry || ''}`.toLowerCase();
+      for (const b of buckets) {
+        if (b.keys.some(k => hay.includes(k))) {
+          b.rows.push(q);
+          const mKey = `${q.mla_name_hi || ''} (${q.constituency_hi || ''})`;
+          b.mlaCounts[mKey] = (b.mlaCounts[mKey] || 0) + 1;
+        }
+      }
+    }
+    const maxCount = Math.max(1, ...buckets.map(b => b.rows.length));
+    btn.hidden = true;
+    grid.innerHTML = buckets.map(b => {
+      const pct = Math.round((b.rows.length / maxCount) * 100);
+      return `<button type="button" class="issue-tile" data-issue="${b.id}">
+        <span class="issue-tile-name">${b.label}</span>
+        <span class="issue-tile-count">${b.rows.length.toLocaleString('en-IN')} Qs</span>
+        <span class="issue-tile-bar"><span class="issue-tile-fill" style="width:${pct}%"></span></span>
+      </button>`;
+    }).join('');
+
+    grid.querySelectorAll('.issue-tile').forEach(tile => {
+      tile.addEventListener('click', () => {
+        grid.querySelectorAll('.issue-tile').forEach(t => t.classList.remove('is-active'));
+        tile.classList.add('is-active');
+        const b = buckets.find(x => x.id === tile.getAttribute('data-issue'));
+        if (!b) return;
+        const topMlas = Object.entries(b.mlaCounts).sort((x, y) => y[1] - x[1]).slice(0, 5);
+        const samples = b.rows.slice(0, 5);
+        detail.innerHTML = `
+          <div><strong>${b.label}</strong> &middot; Top MLAs raising this issue: ${topMlas.map(([m, c]) => `${m} (<strong>${c}</strong>)`).join(', ')}</div>
+          <div class="table-wrap"><table class="data-table"><thead><tr><th>MLA (Constituency)</th><th>Ministry</th><th>Subject</th><th>Date</th></tr></thead><tbody>
+            ${samples.map(s => `<tr><td>${s.mla_name_hi || ''} (${s.constituency_hi || ''})</td><td>${s.ministry || '—'}</td><td>${s.subject || ''}</td><td>${s.date || ''}</td></tr>`).join('')}
+          </tbody></table></div>
+        `;
+        detail.hidden = false;
+      });
+    });
+  };
+
+  btn.addEventListener('click', render);
 }
 
 init();
