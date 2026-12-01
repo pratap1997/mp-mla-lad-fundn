@@ -672,12 +672,12 @@ h1, h2, h3 { text-wrap: balance; }
 .home-search-title { font-size: .86rem; font-weight: 700; color: var(--color-text); }
 .home-search-sub { font-size: .76rem; color: var(--color-text-muted); }
 .india-map-box {
-  height: 520px;
+  height: 540px;
   border-radius: var(--radius-lg);
   border: 1px solid var(--color-border);
   box-shadow: var(--shadow-sm);
   overflow: hidden;
-  background: var(--color-border-light);
+  background: var(--color-bg);
 }
 
 /* ── IMPECCABLE SURFACE & GRAPHIC WALKER HOST ── */

@@ -1294,17 +1294,17 @@ function normConst(s) {
 function initIndiaMap() {
   const el = document.getElementById('india-constituency-map');
   if (!el || indiaMap) return;
-  const indiaBounds = [[5.5, 67.0], [37.5, 98.5]];
+  const indiaBounds = [[5.5, 66.5], [38.0, 99.0]];
   indiaMap = L.map(el, {
     maxBounds: indiaBounds,
-    maxBoundsViscosity: 0.85,
+    maxBoundsViscosity: 1.0,
     minZoom: 4,
     maxZoom: 12,
+    zoomSnap: 0.25,
+    attributionControl: true,
   }).fitBounds([[6.8, 68.2], [36.8, 97.4]]);
-  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    attribution: '&copy; OpenStreetMap contributors | Boundaries: DataMeet &amp; 2024 Maps Supplement',
-    maxZoom: 12,
-  }).addTo(indiaMap);
+  indiaMap.attributionControl.setPrefix('');
+  indiaMap.attributionControl.addAttribution('Boundaries: DataMeet &amp; 2024 Maps Supplement');
   indiaLayerGroup = L.layerGroup().addTo(indiaMap);
   indiaHighlightLayer = L.layerGroup().addTo(indiaMap);
 }
@@ -1345,30 +1345,31 @@ async function updateIndiaMap() {
       };
     });
 
-    L.geoJSON(lsGeo, {
+    const layer = L.geoJSON(lsGeo, {
       style: feat => {
         const mp = lsLookup[normConst(feat.properties?.ls_name)];
         return {
           color: '#ffffff',
           weight: 0.8,
           fillColor: mp ? '#1a4fa0' : '#94a3b8',
-          fillOpacity: mp ? 0.55 : 0.25,
+          fillOpacity: mp ? 0.8 : 0.45,
         };
       },
-      onEachFeature: (feat, layer) => {
+      onEachFeature: (feat, lyr) => {
         const p = feat.properties || {};
         const mp = lsLookup[normConst(p.ls_name)];
         const tip = mp
           ? `<strong>${p.ls_name}</strong> (${p.state})<br/>MP: <strong>${mp.name}</strong> (${mp.party || '—'})${mp.att ? `<br/>Attendance: ${mp.att}% | Questions: ${mp.q ?? 0}` : ''}${mp.assets ? `<br/>Assets: ${mp.assets}` : ''}<br/><em>Click for full profile</em>`
           : `<strong>${p.ls_name}</strong> (${p.state})<br/>Lok Sabha Constituency`;
-        layer.bindTooltip(tip, { sticky: true });
-        layer.on('mouseover', () => layer.setStyle({ weight: 2, color: '#e8650a', fillOpacity: 0.8 }));
-        layer.on('mouseout', () => layer.setStyle({ weight: 0.8, color: '#ffffff', fillOpacity: mp ? 0.55 : 0.25 }));
-        layer.on('click', () => {
+        lyr.bindTooltip(tip, { sticky: true });
+        lyr.on('mouseover', () => lyr.setStyle({ weight: 2, color: '#e8650a', fillOpacity: 0.95 }));
+        lyr.on('mouseout', () => lyr.setStyle({ weight: 0.8, color: '#ffffff', fillOpacity: mp ? 0.8 : 0.45 }));
+        lyr.on('click', () => {
           openProfileModal(mp ? mp.constKey : p.ls_name, 'LS');
         });
       },
     }).addTo(indiaLayerGroup);
+    indiaMap.fitBounds(layer.getBounds(), { padding: [12, 12] });
     return;
   }
 
