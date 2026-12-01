@@ -305,10 +305,10 @@ function renderWholesomeModal({ titleText, vs, myneta, neva, sansad, prs, wiki, 
     if (!v || v.toLowerCase() === 'nil' || v.toLowerCase() === 'na') return '';
     return /^https?:\/\//i.test(v) ? v : `${baseUrl}${v.replace(/^@/, '')}`;
   };
-  const twUrl = socialUrl(social?.twitter || sansad?.twitter, 'https://x.com/');
-  const fbUrl = socialUrl(social?.facebook || sansad?.facebook, 'https://facebook.com/');
-  const igUrl = socialUrl(social?.instagram || sansad?.instagram, 'https://instagram.com/');
-  const webUrl = socialUrl(social?.website, 'https://');
+  const twUrl = social?.twitter || '';
+  const fbUrl = social?.facebook || '';
+  const igUrl = social?.instagram || '';
+  const webUrl = social?.website || '';
 
   let yearData = {};
   if (neva?.q_by_year_json) {
@@ -325,13 +325,12 @@ function renderWholesomeModal({ titleText, vs, myneta, neva, sansad, prs, wiki, 
           <span class="profile-party-badge">${party}</span>
         </div>
         <div class="profile-meta-sub">${fallbackHouse || (vs ? 'Vidhan Sabha (MLA)' : 'Legislature')} &middot; ${district}</div>
-        <div class="profile-links">
-          <a href="${twUrl || `https://x.com/search?q=${searchQuery}`}" target="_blank" rel="noopener noreferrer" class="profile-link-pill">X / Twitter &rarr;</a>
-          <a href="${fbUrl || `https://www.facebook.com/search/top/?q=${searchQuery}`}" target="_blank" rel="noopener noreferrer" class="profile-link-pill">Facebook &rarr;</a>
-          <a href="${igUrl || `https://www.google.com/search?q=${searchQuery}+instagram`}" target="_blank" rel="noopener noreferrer" class="profile-link-pill">Instagram &rarr;</a>
+        ${(twUrl || fbUrl || igUrl || webUrl) ? `<div class="profile-links">
+          ${twUrl ? `<a href="${twUrl}" target="_blank" rel="noopener noreferrer" class="profile-link-pill">X / Twitter &rarr;</a>` : ''}
+          ${fbUrl ? `<a href="${fbUrl}" target="_blank" rel="noopener noreferrer" class="profile-link-pill">Facebook &rarr;</a>` : ''}
+          ${igUrl ? `<a href="${igUrl}" target="_blank" rel="noopener noreferrer" class="profile-link-pill">Instagram &rarr;</a>` : ''}
           ${webUrl ? `<a href="${webUrl}" target="_blank" rel="noopener noreferrer" class="profile-link-pill">Website &rarr;</a>` : ''}
-          <a href="https://news.google.com/search?q=${searchQuery}" target="_blank" rel="noopener noreferrer" class="profile-link-pill">News &rarr;</a>
-        </div>
+        </div>` : ''}
       </div>
     </div>
 
