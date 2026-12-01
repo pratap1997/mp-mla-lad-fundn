@@ -1382,7 +1382,7 @@ async function updateIndiaMap() {
   const rajMnLookup = {};
   (mynetaData.RAJ || []).forEach(m => { rajMnLookup[normConst(m['Constituency'])] = m; });
 
-  L.geoJSON(acGeo, {
+  const acLayer = L.geoJSON(acGeo, {
     style: feat => {
       const p = feat.properties || {};
       const st = (p.state || '').toUpperCase();
@@ -1425,6 +1425,7 @@ async function updateIndiaMap() {
       });
     },
   }).addTo(indiaLayerGroup);
+  indiaMap.fitBounds(acLayer.getBounds(), { padding: [10, 10] });
 }
 
 async function focusConstituencyOnMap(mode, constName) {
