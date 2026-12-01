@@ -782,6 +782,19 @@ function renderRajData(rows) {
 
 // ── Bootstrap ───────────────────────────────────────────────
 async function init() {
+  const savedTheme = localStorage.getItem('nt_theme') || 'light';
+  const applyTheme = (t) => {
+    document.documentElement.setAttribute('data-theme', t);
+    localStorage.setItem('nt_theme', t);
+    const btn = document.getElementById('theme-toggle');
+    if (btn) btn.setAttribute('aria-checked', String(t === 'dark'));
+  };
+  applyTheme(savedTheme);
+  document.getElementById('theme-toggle')?.addEventListener('click', () => {
+    const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+    applyTheme(next);
+  });
+
   applyLanguage(lang);
   setupModal();
   initIndiaMap();

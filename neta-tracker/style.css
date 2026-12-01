@@ -54,6 +54,41 @@
   --ease-out:    cubic-bezier(0.16, 1, 0.3, 1);
   --dur-fast:    150ms;
   --dur-base:    200ms;
+
+  --color-toggle-track: #183b5b;
+  --color-toggle-thumb: #f59500;
+}
+
+[data-theme="dark"] {
+  --color-primary:        #1d4ed8;
+  --color-primary-dark:   #0f2d63;
+  --color-primary-light:  #3b82f6;
+  --color-accent:         #ea580c;
+  --color-accent-ink:     #0b1120;
+  --color-accent-ink-dark:#fed7aa;
+  --color-accent-light:   #431407;
+  --color-success:        #059669;
+  --color-success-bg:     #064e3b;
+  --color-success-text:   #a7f3d0;
+  --color-warning:        #d97706;
+  --color-warning-bg:     #451a03;
+  --color-danger:         #dc2626;
+  --color-danger-bg:      #450a0a;
+  --color-danger-text:    #fecaca;
+
+  --color-bg:             #0b1220;
+  --color-surface:        #131c2e;
+  --color-border:         #25324a;
+  --color-border-light:   #1c273c;
+  --color-text:           #f1f5f9;
+  --color-text-secondary: #cbd5e1;
+  --color-text-muted:     #94a3b8;
+  --color-white:          #fcfcfe;
+  --color-row-hover:      #1b273e;
+  --color-badge-vs-bg:    #1e3a8a;
+  --color-badge-vs-text:  #dbeafe;
+  --color-toggle-track:   #334155;
+  --color-toggle-thumb:   #1d4ed8;
 }
 
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -147,6 +182,40 @@ h1, h2, h3 { text-wrap: balance; }
 }
 .lang-toggle:hover { background: var(--color-row-hover); border-color: var(--color-primary); }
 .lang-toggle:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+
+.theme-toggle {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 46px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: var(--color-toggle-track);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.theme-toggle:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 4px; }
+.theme-thumb {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--color-toggle-thumb);
+  color: var(--color-white);
+  box-shadow: var(--shadow-sm);
+  transform: translateX(20px);
+  transition: transform var(--dur-base) var(--ease-out), background-color var(--dur-base) var(--ease-out);
+}
+[data-theme="dark"] .theme-thumb {
+  transform: translateX(-2px);
+}
+.theme-icon--moon { display: none; }
+[data-theme="dark"] .theme-icon--sun { display: none; }
+[data-theme="dark"] .theme-icon--moon { display: block; }
 
 /* ── HERO ── */
 .hero {
