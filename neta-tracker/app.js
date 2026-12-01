@@ -39,6 +39,7 @@ let nevaActiveness = [];
 let sansadLsData = [];
 let prsLsData = [];
 let wikiBiosData = [];
+let socialLinksData = [];
 let nevaQuestions = null;
 let nevaQuestionsPromise = null;
 let activeProfileScope = 'UP';
@@ -275,7 +276,7 @@ function findNevaMatch(rawName, vs, myneta) {
   }) || null;
 }
 
-function renderWholesomeModal({ titleText, vs, myneta, neva, sansad, prs, wiki, ladRows, fallbackDistrict, fallbackHouse }) {
+function renderWholesomeModal({ titleText, vs, myneta, neva, sansad, prs, wiki, social, ladRows, fallbackDistrict, fallbackHouse }) {
   const modal = document.getElementById('mla-modal');
   const title = document.getElementById('modal-title');
   const body = document.getElementById('modal-body');
@@ -304,9 +305,10 @@ function renderWholesomeModal({ titleText, vs, myneta, neva, sansad, prs, wiki, 
     if (!v || v.toLowerCase() === 'nil' || v.toLowerCase() === 'na') return '';
     return /^https?:\/\//i.test(v) ? v : `${baseUrl}${v.replace(/^@/, '')}`;
   };
-  const twUrl = socialUrl(sansad?.twitter, 'https://x.com/');
-  const fbUrl = socialUrl(sansad?.facebook, 'https://facebook.com/');
-  const igUrl = socialUrl(sansad?.instagram, 'https://instagram.com/');
+  const twUrl = socialUrl(social?.twitter || sansad?.twitter, 'https://x.com/');
+  const fbUrl = socialUrl(social?.facebook || sansad?.facebook, 'https://facebook.com/');
+  const igUrl = socialUrl(social?.instagram || sansad?.instagram, 'https://instagram.com/');
+  const webUrl = socialUrl(social?.website, 'https://');
 
   let yearData = {};
   if (neva?.q_by_year_json) {
@@ -324,9 +326,10 @@ function renderWholesomeModal({ titleText, vs, myneta, neva, sansad, prs, wiki, 
         </div>
         <div class="profile-meta-sub">${fallbackHouse || (vs ? 'Vidhan Sabha (MLA)' : 'Legislature')} &middot; ${district}</div>
         <div class="profile-links">
-          ${twUrl ? `<a href="${twUrl}" target="_blank" rel="noopener noreferrer" class="profile-link-pill">X / Twitter &rarr;</a>` : `<a href="https://x.com/search?q=${searchQuery}" target="_blank" rel="noopener noreferrer" class="profile-link-pill">X / Twitter &rarr;</a>`}
-          ${fbUrl ? `<a href="${fbUrl}" target="_blank" rel="noopener noreferrer" class="profile-link-pill">Facebook &rarr;</a>` : ''}
-          ${igUrl ? `<a href="${igUrl}" target="_blank" rel="noopener noreferrer" class="profile-link-pill">Instagram &rarr;</a>` : ''}
+          <a href="${twUrl || `https://x.com/search?q=${searchQuery}`}" target="_blank" rel="noopener noreferrer" class="profile-link-pill">X / Twitter &rarr;</a>
+          <a href="${fbUrl || `https://www.facebook.com/search/top/?q=${searchQuery}`}" target="_blank" rel="noopener noreferrer" class="profile-link-pill">Facebook &rarr;</a>
+          <a href="${igUrl || `https://www.google.com/search?q=${searchQuery}+instagram`}" target="_blank" rel="noopener noreferrer" class="profile-link-pill">Instagram &rarr;</a>
+          ${webUrl ? `<a href="${webUrl}" target="_blank" rel="noopener noreferrer" class="profile-link-pill">Website &rarr;</a>` : ''}
           <a href="https://news.google.com/search?q=${searchQuery}" target="_blank" rel="noopener noreferrer" class="profile-link-pill">News &rarr;</a>
         </div>
       </div>
@@ -879,7 +882,7 @@ async function init() {
   });
 
   const base = import.meta.env.BASE_URL || '/';
-  const [fundRows, rajRows, upMyNeta, rajMyNeta, lsMyNeta, upVS, nevaRows, sansadRows, prsRows, wikiRows] = await Promise.all([
+  const [fundRows, rajRows, upMyNeta, rajMyNeta, lsMyNeta, upVS, nevaRows, sansadRows, prsRows, wikiRows, socialRows] = await Promise.all([
     fetchCSV(DATA_SOURCES.fund),
     fetchCSV(DATA_SOURCES.raj),
     fetchCSV(`${base}data/MyNeta_UP_2022.csv`),
@@ -890,6 +893,7 @@ async function init() {
     fetchCSV(`${base}data/Sansad_LokSabha_18_MPs.csv`),
     fetchCSV(`${base}data/PRS_LokSabha_18_Activeness.csv`),
     fetchCSV(`${base}data/Wikipedia_Neta_Bios.csv`),
+    fetchCSV(`${base}data/Neta_Social_Links.csv`),
   ]);
   mynetaData = { UP: upMyNeta, RAJ: rajMyNeta, LS: lsMyNeta };
   upVidhanData = upVS;
@@ -897,6 +901,7 @@ async function init() {
   sansadLsData = sansadRows;
   prsLsData = prsRows;
   wikiBiosData = wikiRows;
+  socialLinksData = socialRows;
   populateProfileDropdown();
   renderProfiles();
   renderActivenessSection();
@@ -1117,6 +1122,7 @@ function openProfileModal(constKey, scope) {
   const sansad = scope === 'LS' ? sansadLsData.find(s => norm(s.constituency) === target) : null;
   const prs = scope === 'LS' ? prsLsData.find(p => norm(p['Constituency']) === target) : null;
   const wiki = wikiBiosData.find(w => w.scope === scope && norm(w.constituency) === target) || null;
+  const social = socialLinksData.find(s => s.scope === scope && norm(s.constituency) === target) || null;
   const ladRows = scope === 'UP'
     ? allRows.filter(r => {
         const txt = (r['MLA Name & Constituency'] || '').toLowerCase();
@@ -1133,6 +1139,7 @@ function openProfileModal(constKey, scope) {
     sansad,
     prs,
     wiki,
+    social,
     ladRows,
     fallbackDistrict: vs?.district_en || sansad?.state || prs?.['State'] || '',
     fallbackHouse: scope === 'LS' ? 'Lok Sabha' : 'Vidhan Sabha',
