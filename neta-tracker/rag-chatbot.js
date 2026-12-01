@@ -27,7 +27,9 @@ const STOP_WORDS = new Set([
 
 function buildUnifiedEntities(data, normConst, num) {
   const entities = [];
-  const { allRows, mynetaData, upVidhanData, nevaActiveness, sansadLsData, prsLsData } = data;
+  const { allRows, mynetaData, upVidhanData, nevaActiveness, sansadLsData, prsLsData, wikiBiosData } = data;
+  const wikiMap = {};
+  (wikiBiosData || []).forEach(w => { wikiMap[`${w.scope}:${normConst(w.constituency)}`] = w; });
 
   // 1. Lok Sabha MPs (Sansad + PRS + MyNeta)
   const prsMap = {};
@@ -41,6 +43,7 @@ function buildUnifiedEntities(data, normConst, num) {
     seenLs.add(k);
     const p = prsMap[k];
     const m = mnLsMap[k];
+    const wk = wikiMap[`LS:${k}`];
     entities.push({
       scope: 'LS',
       constKey: s.constituency,
@@ -61,7 +64,8 @@ function buildUnifiedEntities(data, normConst, num) {
       phone: s.phone || '',
       email: s.email || '',
       terms: s.terms || '',
-      text: `${s.name} ${s.constituency} ${s.state} ${s.party_short} ${s.party_full} ${s.profession} ${s.education} lok sabha mp`.toLowerCase(),
+      wikiSummary: wk?.wiki_summary || '',
+      text: `${s.name} ${s.constituency} ${s.state} ${s.party_short} ${s.party_full} ${s.profession} ${s.education} ${wk?.wiki_summary || ''} ${wk?.wiki_keywords || ''} lok sabha mp`.toLowerCase(),
     });
   });
 
@@ -107,6 +111,7 @@ function buildUnifiedEntities(data, normConst, num) {
   (upVidhanData || []).forEach(u => {
     const k = normConst(u.ac_name_en);
     const m = mnUpMap[k];
+    const wk = wikiMap[`UP:${k}`];
     const nv = nevaMap[(u.ac_name_hi || '').trim()] || nevaMap[(u.mla_name_en || '').toLowerCase().trim()];
     let ladAlloc = 0;
     let ladSpent = 0;
@@ -137,7 +142,8 @@ function buildUnifiedEntities(data, normConst, num) {
       education: m?.['Education'] || nv?.education || '',
       phone: nv?.phone || u.phone || '',
       email: nv?.email || u.email || '',
-      text: `${u.mla_name_en} ${u.mla_name_hi} ${u.ac_name_en} ${u.ac_name_hi} ${u.district_en} ${u.party_short} ${u.party_en} uttar pradesh mla vidhan sabha`.toLowerCase(),
+      wikiSummary: wk?.wiki_summary || '',
+      text: `${u.mla_name_en} ${u.mla_name_hi} ${u.ac_name_en} ${u.ac_name_hi} ${u.district_en} ${u.party_short} ${u.party_en} ${wk?.wiki_summary || ''} ${wk?.wiki_keywords || ''} uttar pradesh mla vidhan sabha`.toLowerCase(),
     });
   });
 
@@ -179,7 +185,8 @@ function formatEntitySummary(e, fmt) {
   if (e.cases !== null && e.cases !== undefined) meta.push(`Criminal Cases: ${e.cases}`);
   if (e.education) meta.push(`Education: ${esc(e.education)}`);
   if (e.phone) meta.push(`Phone: ${esc(e.phone)}`);
-  return `${parts[0]}<div class="rag-rec-meta">${meta.join(' &middot; ')}</div>`;
+  const bio = e.wikiSummary ? `<div class="rag-rec-meta">${esc(e.wikiSummary.slice(0, 240))}${e.wikiSummary.length > 240 ? '…' : ''}</div>` : '';
+  return `${parts[0]}<div class="rag-rec-meta">${meta.join(' &middot; ')}</div>${bio}`;
 }
 
 async function synthesizeWithGemini(query, contextText, apiKey) {

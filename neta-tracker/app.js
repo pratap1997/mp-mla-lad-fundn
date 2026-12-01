@@ -38,6 +38,7 @@ let upVidhanData = [];
 let nevaActiveness = [];
 let sansadLsData = [];
 let prsLsData = [];
+let wikiBiosData = [];
 let nevaQuestions = null;
 let nevaQuestionsPromise = null;
 let activeProfileScope = 'UP';
@@ -274,7 +275,7 @@ function findNevaMatch(rawName, vs, myneta) {
   }) || null;
 }
 
-function renderWholesomeModal({ titleText, vs, myneta, neva, sansad, prs, ladRows, fallbackDistrict, fallbackHouse }) {
+function renderWholesomeModal({ titleText, vs, myneta, neva, sansad, prs, wiki, ladRows, fallbackDistrict, fallbackHouse }) {
   const modal = document.getElementById('mla-modal');
   const title = document.getElementById('modal-title');
   const body = document.getElementById('modal-body');
@@ -418,6 +419,9 @@ function renderWholesomeModal({ titleText, vs, myneta, neva, sansad, prs, ladRow
         <div class="kv-item"><span class="kv-lbl">Liabilities</span><span class="kv-val">${myneta?.['Liabilities Display'] || '—'}</span></div>
         <div class="kv-item"><span class="kv-lbl">Criminal Cases</span><span class="kv-val">${cases !== null ? cases : '—'}</span></div>
         ${(neva?.interests || sansad?.interests) ? `<div class="kv-item kv-item--wide"><span class="kv-lbl">Interests &amp; Public Focus</span><span class="kv-val">${neva?.interests || sansad?.interests}</span></div>` : ''}
+        ${wiki?.wiki_summary ? `<div class="kv-item kv-item--wide"><span class="kv-lbl">Biography Summary</span><span class="kv-val" style="font-weight:400;line-height:1.55">${wiki.wiki_summary}</span></div>` : ''}
+        ${wiki?.wiki_key_years ? `<div class="kv-item"><span class="kv-lbl">Key Career Years</span><span class="kv-val">${wiki.wiki_key_years}</span></div>` : ''}
+        ${wiki?.wiki_keywords ? `<div class="kv-item"><span class="kv-lbl">Key Topics</span><span class="kv-val">${wiki.wiki_keywords}</span></div>` : ''}
       </div>
     </div>
   `;
@@ -875,7 +879,7 @@ async function init() {
   });
 
   const base = import.meta.env.BASE_URL || '/';
-  const [fundRows, rajRows, upMyNeta, rajMyNeta, lsMyNeta, upVS, nevaRows, sansadRows, prsRows] = await Promise.all([
+  const [fundRows, rajRows, upMyNeta, rajMyNeta, lsMyNeta, upVS, nevaRows, sansadRows, prsRows, wikiRows] = await Promise.all([
     fetchCSV(DATA_SOURCES.fund),
     fetchCSV(DATA_SOURCES.raj),
     fetchCSV(`${base}data/MyNeta_UP_2022.csv`),
@@ -885,19 +889,21 @@ async function init() {
     fetchCSV(`${base}data/UP_NeVA_Member_Activeness.csv`),
     fetchCSV(`${base}data/Sansad_LokSabha_18_MPs.csv`),
     fetchCSV(`${base}data/PRS_LokSabha_18_Activeness.csv`),
+    fetchCSV(`${base}data/Wikipedia_Neta_Bios.csv`),
   ]);
   mynetaData = { UP: upMyNeta, RAJ: rajMyNeta, LS: lsMyNeta };
   upVidhanData = upVS;
   nevaActiveness = nevaRows;
   sansadLsData = sansadRows;
   prsLsData = prsRows;
+  wikiBiosData = wikiRows;
   populateProfileDropdown();
   renderProfiles();
   renderActivenessSection();
   updateIndiaMap();
   setupHomeUnifiedSearch();
   initRagChatbot({
-    getData: () => ({ allRows, rajData, mynetaData, upVidhanData, nevaActiveness, sansadLsData, prsLsData }),
+    getData: () => ({ allRows, rajData, mynetaData, upVidhanData, nevaActiveness, sansadLsData, prsLsData, wikiBiosData }),
     openProfileModal,
     normConst,
     num,
@@ -1110,6 +1116,7 @@ function openProfileModal(constKey, scope) {
   const neva = scope === 'UP' ? findNevaMatch(constKey, vs, mn) : null;
   const sansad = scope === 'LS' ? sansadLsData.find(s => norm(s.constituency) === target) : null;
   const prs = scope === 'LS' ? prsLsData.find(p => norm(p['Constituency']) === target) : null;
+  const wiki = wikiBiosData.find(w => w.scope === scope && norm(w.constituency) === target) || null;
   const ladRows = scope === 'UP'
     ? allRows.filter(r => {
         const txt = (r['MLA Name & Constituency'] || '').toLowerCase();
@@ -1125,6 +1132,7 @@ function openProfileModal(constKey, scope) {
     neva,
     sansad,
     prs,
+    wiki,
     ladRows,
     fallbackDistrict: vs?.district_en || sansad?.state || prs?.['State'] || '',
     fallbackHouse: scope === 'LS' ? 'Lok Sabha' : 'Vidhan Sabha',
