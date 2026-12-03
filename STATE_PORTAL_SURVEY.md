@@ -163,16 +163,41 @@ Madhya Pradesh `mpla`, Telangana `tsla`, West Bengal `wbla`.
 
 **Not onboarded:** Goa, Kerala, Maharashtra Assembly, Lok Sabha, Rajya Sabha.
 
-Odisha's instance was checked against the structure `scrape_neva_up.py`
-already targets and matches: `/ContactDirectory`, `/Member/Details/<id>`,
-147 members, and Questions / Business / Debates sections. So the existing UP
-scraper should generalise across the 19 live houses, with two caveats worth
-budgeting for: `AssemblyID` is a UP-specific parameter and is absent on
-Odisha, and each portal defaults to its own language (Odia here, Hindi on
-UP), so member names and question subjects arrive in the state script.
+`scrape_neva.py` generalises the UP scraper across these houses. It
+discovers `AssemblyID` from the member links rather than hardcoding it
+(UP uses 18, Odisha 17, Delhi 8, Rajasthan 16, Sikkim 11 — and some houses
+use none at all), asks for English, and matches profile labels against
+English and Indic variants. Anything it cannot map is kept verbatim in an
+`extra_json` column, so an unfamiliar label shows up in the data instead of
+vanishing. It verifies TLS certificates by default; `--insecure` is a
+per-run opt-in rather than the global override the UP scraper used.
 
-A note on method: the UP NeVA scraper disables TLS certificate verification.
-That should be revisited rather than copied into a generalised scraper.
+Verified against the house it was derived from: for Uttar Pradesh it returns
+396 members and 10,004 questions — the same member ids and the same
+per-member counts as `scrape_neva_up.py`, with zero differences.
+
+Results so far:
+
+| House | Members | Questions | Notes |
+|---|---|---|---|
+| Uttar Pradesh | 396 | 10,004 | exact parity with the original scraper |
+| Odisha | 147 | 40,839 | full house; unstarred questions dominate |
+| Rajasthan | 199 | 2,215 | profiles lack father's name and education |
+| Delhi | 70 | 323 | full house |
+| Sikkim | 32 | 0 | profiles complete, but no questions published |
+
+Two things this surfaced that are data facts, not bugs:
+
+- **Rajasthan's profiles are sparse.** Father's name appears for 7 of 199
+  members and education for 3. Those labels are absent from the pages
+  entirely — confirmed because `extra_json` captured every other unmapped
+  label and these never appear.
+- **Sikkim publishes no member questions**, though its member profiles are
+  the most complete of any house tested (32/32 on every field).
+
+One portal detail worth keeping: labels use typographic apostrophes
+(`Father’s Name`), so a straight-quote lookup table silently misses the
+field and drops it into `extra_json`.
 
 ## What this means for the tracker
 

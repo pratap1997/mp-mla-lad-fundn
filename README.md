@@ -41,5 +41,6 @@ npm run check:states            # validate adapters, seat keys and totals
 - `scrape_rajasthan.py` — Scrapes Rajasthan RDPRWMS scheme/year-wise data.
 - `scrape_odisha.py` — Scrapes Odisha MLALADS works (23,630 works) + legacy annual totals.
 - `scrape_myneta_all_states.py` — Discovers each state's latest assembly election on MyNeta and scrapes the winners: 3,734 sitting MLAs across 31 states.
+- `scrape_neva.py` — Member profiles and legislative activeness for any of the 19 live NeVA houses (`python scrape_neva.py ALL`). Supersedes `scrape_neva_up.py`, whose UP output it reproduces exactly.
 - `scrape_wikipedia.py` — Fetches legislator biographies, rejecting articles that contradict the seat.
 - `verify_wikipedia_bios.py` — Prunes already-scraped biographies that are about the wrong person.
