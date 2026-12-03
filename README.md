@@ -11,6 +11,14 @@ Scrapers, datasets, and official portal documents for **Uttar Pradesh (UP) MLA-L
 - **`Portal_Documents/Guidelines/`** — Official UP MLA-LADS Guidelines, Hindi/English FAQs, and Hindi Pocket Book PDFs.
 - **`DPR_Atul_Pradhan_9to10Lakh/`** — 54 DPR PDFs + summary for MLA #44 Atul Pradhan (works costing 9–10 Lakhs).
 
+## Expanding to more states
+
+[`STATE_PORTAL_SURVEY.md`](STATE_PORTAL_SURVEY.md) records which states publish
+MLA-LAD data in a scrapable form. Short version: of 16 states surveyed, only
+Odisha has a public per-work feed comparable to UP's, and its API is documented
+there ready to build against. Most states publish an allocation figure and
+nothing else.
+
 ## Web portal (`neta-tracker/`)
 
 A Vite static site rendering the datasets above. It is organised around a
