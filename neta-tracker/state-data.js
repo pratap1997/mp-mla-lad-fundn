@@ -24,7 +24,7 @@ import { ladAcKey, acKeyFromEnglish } from './lad-join.js';
  * @property {string}  district
  * @property {string}  memberName       Best available display name
  * @property {string}  constituency     Display constituency ('' for MLCs)
- * @property {number}  allocated        Lakhs
+ * @property {?number} allocated        Lakhs, or null when the state does not publish it
  * @property {number}  sanctioned       Lakhs
  * @property {?number} spent            Lakhs, or null when the state does not publish it
  * @property {?number} remaining        Lakhs
@@ -116,6 +116,36 @@ function adaptRAJ(r) {
   };
 }
 
+/**
+ * Odisha (mlalads.odisha.gov.in), via scrape_odisha.py's per-seat summary.
+ *
+ * The portal publishes what an MLA RECOMMENDED per work and nothing else —
+ * no per-member allocation and no expenditure. Both are null here, and the
+ * registry labels the one figure it does have as "Recommended" rather than
+ * letting it read as sanctioned or spent money.
+ */
+function adaptODI(r) {
+  const constituency = (r['constituency'] || '').trim();
+  return {
+    stateCode: 'ODI',
+    seatKey: `ac:${normKey(constituency)}`,
+    house: 'Vidhan Sabha',
+    year: r['financial_year'] || '',
+    district: (r['district'] || '').trim(),
+    memberName: (r['mla_name'] || '').trim(),
+    constituency,
+    allocated: null,
+    sanctioned: num(r['recommended_amount_lakh']),
+    spent: null,
+    remaining: null,
+    opening: null,
+    committed: null,
+    worksRecommended: num(r['works_recommended']),
+    worksCompleted: num(r['works_completed']),
+    raw: r,
+  };
+}
+
 // ── Registry ────────────────────────────────────────────────────────────────
 
 /**
@@ -138,6 +168,7 @@ export const STATES = [
     mynetaKey: 'UP',
     capabilities: {
       funds: true,
+      allocation: true,
       spend: true,          // publishes real expenditure
       houses: true,         // has an upper house in the fund data
       roster: true,         // UP_VidhanSabha_18_MLAs.csv
@@ -163,6 +194,7 @@ export const STATES = [
     mynetaKey: 'RAJ',
     capabilities: {
       funds: true,
+      allocation: true,
       spend: false,         // portal publishes sanction only, never expenditure
       houses: false,
       roster: false,
@@ -170,6 +202,36 @@ export const STATES = [
       questions: false,
       affidavits: true,
       affidavitHistory: true,
+      bios: false,
+      social: false,
+    },
+  },
+  {
+    code: 'ODI',
+    nameEn: 'Odisha',
+    nameHi: 'ओडिशा',
+    seats: 147,
+    mapCenter: [20.5, 84.5],
+    mapZoom: 7,
+    // Summary built by scrape_odisha.py; the 5 MB per-work file stays in the
+    // repo rather than being fetched by every visitor.
+    fundUrl: 'data/MLA_LAD_Odisha_Summary.csv',
+    fundUrlIsLocal: true,
+    adapt: adaptODI,
+    years: [],
+    houses: [],
+    mynetaKey: 'ODI',
+    labels: { sanctioned: 'Recommended (L)' },
+    capabilities: {
+      funds: true,
+      allocation: false,    // no per-member allocation is published
+      spend: false,         // no expenditure is published either
+      houses: false,
+      roster: false,
+      activeness: false,
+      questions: false,
+      affidavits: false,    // no MyNeta Odisha export scraped yet
+      affidavitHistory: false,
       bios: false,
       social: false,
     },
@@ -226,16 +288,17 @@ export function buildStateData(stateDef, sourceRows) {
 
 /** Aggregate figures for the hero bar and charts. Lakhs in, Lakhs out. */
 export function totalsFor(rows) {
-  let allocated = 0, sanctioned = 0, spent = 0, spentKnown = false;
+  let allocated = 0, sanctioned = 0, spent = 0;
+  let spentKnown = false, allocatedKnown = false;
   const seats = new Set();
   for (const r of rows) {
-    allocated += r.allocated;
+    if (r.allocated !== null) { allocated += r.allocated; allocatedKnown = true; }
     sanctioned += r.sanctioned;
     if (r.spent !== null) { spent += r.spent; spentKnown = true; }
     seats.add(r.seatKey);
   }
   return {
-    allocated,
+    allocated: allocatedKnown ? allocated : null,
     sanctioned,
     spent: spentKnown ? spent : null,
     members: seats.size,

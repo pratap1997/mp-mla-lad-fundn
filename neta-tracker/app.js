@@ -215,15 +215,18 @@ function renderTable() {
   const start = (page - 1) * PAGE_SIZE;
   const slice = sortRows(filtered).slice(start, start + PAGE_SIZE);
 
-  const canSpend = activeState()?.capabilities?.spend;
+  const state = activeState();
+  const canSpend = state?.capabilities?.spend;
+  const naCell = '<span class="cell-na" title="Not published by this portal">—</span>';
 
   tbody.innerHTML = slice.map((row, idx) => {
     const isVS = row.house.includes('Sabha');
-    const spentCell = row.spent === null ? '<span class="cell-na" title="Not published by this portal">—</span>' : `₹${fmt(row.spent)}`;
-    const remCell = row.remaining === null ? '<span class="cell-na">—</span>' : `₹${fmt(row.remaining)}`;
+    const allocCell = row.allocated === null ? naCell : `₹${fmt(row.allocated)}`;
+    const spentCell = row.spent === null ? naCell : `₹${fmt(row.spent)}`;
+    const remCell = row.remaining === null ? naCell : `₹${fmt(row.remaining)}`;
 
     let utilCell = '<span class="cell-na" title="This portal publishes sanctions only, not expenditure">—</span>';
-    if (canSpend && row.spent !== null && row.allocated > 0) {
+    if (canSpend && row.spent !== null && row.allocated) {
       const pct = Math.min(100, (row.spent / row.allocated) * 100);
       const color = utilColor(pct);
       utilCell = `<div class="util-bar-wrap">
@@ -244,7 +247,7 @@ function renderTable() {
       <td data-label="House"><span class="house-badge ${isVS ? 'house-badge--vs' : 'house-badge--vp'}">${row.house}</span></td>
       <td data-label="Year">${row.year}</td>
       <td data-label="District">${row.district || '—'}</td>
-      <td class="num" data-label="Allocated (L)">₹${fmt(row.allocated)}</td>
+      <td class="num" data-label="Allocated (L)">${allocCell}</td>
       <td class="num" data-label="Sanctioned (L)">₹${fmt(row.sanctioned)}</td>
       <td class="num" data-label="Spent (L)">${spentCell}</td>
       <td class="num" data-label="Remaining (L)">${remCell}</td>
@@ -270,7 +273,9 @@ function renderTable() {
   });
 
   if (meta) {
-    meta.textContent = `Showing ${start + 1}–${Math.min(start + PAGE_SIZE, filtered.length)} of ${filtered.length.toLocaleString()} records (click any row for MLA history)`;
+    const note = meta.dataset.capNote;
+    meta.textContent = `Showing ${start + 1}–${Math.min(start + PAGE_SIZE, filtered.length)} of ${filtered.length.toLocaleString()} records (click any row for MLA history)`
+      + (note ? ` · ${note}` : '');
   }
   renderPagination();
 }
@@ -706,7 +711,9 @@ function exportFilteredCSV() {
 // ── Rankings ────────────────────────────────────────────────
 function updateRankings() {
   const state = activeState();
-  const canSpend = !!state?.capabilities?.spend;
+  const caps = state?.capabilities || {};
+  const canSpend = !!caps.spend;
+  const hasAlloc = caps.allocation !== false;
   const grid = document.getElementById('ranking-grid');
 
   // Grouped by seat, not by name: two MLAs can share a name (see lad-join.js).
@@ -721,19 +728,26 @@ function updateRankings() {
     m.sanc += row.sanctioned;
   });
 
-  const arr = [...bySeat.values()].filter(m => m.alloc > 0);
-  arr.forEach(m => { m.pct = ((canSpend ? m.spent : m.sanc) / m.alloc) * 100; });
+  // A ratio needs a denominator the state actually publishes.
+  const arr = [...bySeat.values()].filter(m => (hasAlloc ? m.alloc > 0 : m.sanc > 0));
+  if (hasAlloc) arr.forEach(m => { m.pct = ((canSpend ? m.spent : m.sanc) / m.alloc) * 100; });
 
-  // Without expenditure data the only honest ranking is by amount sanctioned.
+  const metricLabel = canSpend ? 'Expenditure' : (hasAlloc ? 'Amount Sanctioned' : 'Amount Recommended');
   const headTop = document.querySelector('#ranking-grid .rank-card-header--green');
   const headLow = document.querySelector('#ranking-grid .rank-card-header--red');
-  if (headTop) headTop.textContent = canSpend ? 'Top 10: Highest Expenditure' : 'Top 10: Highest Amount Sanctioned';
-  if (headLow) headLow.textContent = canSpend ? 'Bottom 10: Lowest Utilisation' : 'Bottom 10: Lowest Sanction Rate';
+  if (headTop) headTop.textContent = `Top 10: Highest ${metricLabel}`;
+  if (headLow) {
+    headLow.textContent = hasAlloc
+      ? (canSpend ? 'Bottom 10: Lowest Utilisation' : 'Bottom 10: Lowest Sanction Rate')
+      : `Bottom 10: Lowest ${metricLabel}`;
+  }
   if (grid) grid.dataset.metric = canSpend ? 'spend' : 'sanction';
 
   const metric = m => (canSpend ? m.spent : m.sanc);
   const topSpenders = [...arr].sort((a, b) => metric(b) - metric(a)).slice(0, 10);
-  const lowUtil = [...arr].sort((a, b) => a.pct - b.pct).slice(0, 10);
+  const lowUtil = hasAlloc
+    ? [...arr].sort((a, b) => a.pct - b.pct).slice(0, 10)
+    : [...arr].sort((a, b) => metric(a) - metric(b)).slice(0, 10);
 
   const renderList = (elId, items, valFn, cls) => {
     const el = document.getElementById(elId);
@@ -756,7 +770,8 @@ function updateRankings() {
   };
 
   renderList('top-spenders', topSpenders, m => `₹${fmt(metric(m))}L`, 'rank-val--green');
-  renderList('low-spenders', lowUtil, m => `${m.pct.toFixed(1)}%`, 'rank-val--red');
+  renderList('low-spenders', lowUtil,
+    hasAlloc ? (m => `${m.pct.toFixed(1)}%`) : (m => `₹${fmt(metric(m))}L`), 'rank-val--red');
 }
 
 // ── Chart.js (Pie + House Doughnut + Year Bar + District Bar) ─
@@ -789,6 +804,7 @@ function renderCharts(stateData) {
   const caps = stateData.capabilities;
   const stateName = stateData.def.nameEn;
 
+  const hasAlloc = caps.allocation !== false;
   const totalSpent = rows.reduce((s, r) => s + (r.spent || 0), 0) / 100;
   const totalRem = rows.reduce((s, r) => s + Math.max(0, r.remaining || 0), 0) / 100;
 
@@ -830,7 +846,7 @@ function renderCharts(stateData) {
   const allocY = [], sancY = [], spentY = [];
   years.forEach(yr => {
     const sub = rows.filter(r => r.year === yr);
-    allocY.push((sub.reduce((s, r) => s + r.allocated, 0) / 100).toFixed(1));
+    allocY.push((sub.reduce((s, r) => s + (r.allocated || 0), 0) / 100).toFixed(1));
     sancY.push((sub.reduce((s, r) => s + r.sanctioned, 0) / 100).toFixed(1));
     spentY.push((sub.reduce((s, r) => s + (r.spent || 0), 0) / 100).toFixed(1));
   });
@@ -843,8 +859,8 @@ function renderCharts(stateData) {
       data: {
         labels: years,
         datasets: [
-          { label: 'Allocated (Cr)', data: allocY, backgroundColor: '#1a4fa0' },
-          { label: 'Sanctioned (Cr)', data: sancY, backgroundColor: '#d97706' },
+          ...(hasAlloc ? [{ label: 'Allocated (Cr)', data: allocY, backgroundColor: '#1a4fa0' }] : []),
+          { label: stateData.def.labels?.sanctioned?.replace(' (L)', ' (Cr)') || 'Sanctioned (Cr)', data: sancY, backgroundColor: '#d97706' },
           ...(caps.spend ? [{ label: 'Expenditure (Cr)', data: spentY, backgroundColor: '#059669' }] : []),
         ],
       },
@@ -902,10 +918,10 @@ function renderGraphifyTree(stateData) {
     const h = r.house || 'Other';
     const d = r.district || 'State-wide';
     if (!byHouse[h]) byHouse[h] = { alloc: 0, spent: 0, districts: {} };
-    byHouse[h].alloc += r.allocated / 100;
+    byHouse[h].alloc += (r.allocated || 0) / 100;
     byHouse[h].spent += outOf(r) / 100;
     if (!byHouse[h].districts[d]) byHouse[h].districts[d] = { alloc: 0, spent: 0, count: 0 };
-    byHouse[h].districts[d].alloc += r.allocated / 100;
+    byHouse[h].districts[d].alloc += (r.allocated || 0) / 100;
     byHouse[h].districts[d].spent += outOf(r) / 100;
     byHouse[h].districts[d].count += 1;
   });
@@ -957,6 +973,7 @@ function selectState(code) {
   });
 
   document.querySelectorAll('[data-state-name]').forEach(el => { el.textContent = state.def.nameEn; });
+  applyColumnLabels(state);
   applySectionCapabilities(state);
   renderHeroStats(state);
 
@@ -971,6 +988,20 @@ function selectState(code) {
   renderGraphifyTree(state);
 
   if (indiaMap && state.def.mapCenter) indiaMap.setView(state.def.mapCenter, state.def.mapZoom || 7);
+}
+
+/**
+ * States do not all publish the same figure. Odisha publishes what an MLA
+ * recommended, never an allocation or an expenditure, so its column says
+ * "Recommended" rather than borrowing a word the source never used.
+ */
+function applyColumnLabels(state) {
+  const labels = state.def.labels || {};
+  document.querySelectorAll('#mla-table thead th[data-sort]').forEach(th => {
+    if (!th.dataset.defaultLabel) th.dataset.defaultLabel = th.textContent.trim();
+    const key = th.getAttribute('data-sort');
+    th.textContent = labels[key] || th.dataset.defaultLabel;
+  });
 }
 
 /**
@@ -999,6 +1030,14 @@ function applySectionCapabilities(state) {
     if (link) link.hidden = !enabled;
   };
 
+  // The allocation column stays in place but reads "—"; say why once.
+  const tableNote = document.getElementById('table-meta');
+  if (tableNote) {
+    tableNote.dataset.capNote = caps.allocation === false
+      ? `${state.def.nameEn} publishes the amount each MLA recommended, not a per-member allocation or expenditure.`
+      : '';
+  }
+
   toggle('activeness', caps.activeness,
     `${state.def.nameEn} does not publish a NeVA-style record of assembly questions, so activeness cannot be shown yet.`);
   toggle('profiles', caps.affidavits,
@@ -1020,10 +1059,16 @@ function renderHeroStats(state) {
     const lbl = el.parentElement?.querySelector('.stat-label');
     if (lbl && label) lbl.textContent = label;
   };
+  const sancLabel = state.def.labels?.sanctioned?.replace(' (L)', '') || 'Sanctioned';
   set('stat-mlas', String(t.members), 'Members Tracked');
-  set('stat-alloc', cr(t.allocated), 'Total Allocated');
-  set('stat-spent', t.spent === null ? cr(t.sanctioned) : cr(t.spent),
-      t.spent === null ? 'Total Sanctioned' : 'Total Spent');
+  if (t.allocated === null) {
+    set('stat-alloc', cr(t.sanctioned), `Total ${sancLabel}`);
+    set('stat-spent', '—', 'Expenditure Not Published');
+  } else {
+    set('stat-alloc', cr(t.allocated), 'Total Allocated');
+    set('stat-spent', t.spent === null ? cr(t.sanctioned) : cr(t.spent),
+        t.spent === null ? `Total ${sancLabel}` : 'Total Spent');
+  }
   set('stat-works', t.records.toLocaleString('en-IN'), 'Fund Records');
   set('stat-years', String(state.years.length), 'Financial Years');
 }
@@ -1042,6 +1087,8 @@ async function init() {
     const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
     applyTheme(next);
   });
+
+  const base = import.meta.env.BASE_URL || '/';
 
   applyLanguage(lang);
   setupModal();
@@ -1071,9 +1118,9 @@ async function init() {
   });
   document.getElementById('export-csv-btn')?.addEventListener('click', exportFilteredCSV);
 
-  const base = import.meta.env.BASE_URL || '/';
   const [bundles, upMyNeta, rajMyNeta, lsMyNeta, upMyNeta17, rajMyNeta18, lsMyNeta19, upVS, nevaRows, sansadRows, prsRows, wikiRows, socialRows] = await Promise.all([
-    Promise.all(STATES.map(st => fetchCSV(st.fundUrl).then(rows => buildStateData(st, rows)))),
+    Promise.all(STATES.map(st => fetchCSV(st.fundUrlIsLocal ? `${base}${st.fundUrl}` : st.fundUrl)
+      .then(rows => buildStateData(st, rows)))),
     fetchCSV(`${base}data/MyNeta_UP_2022.csv`),
     fetchCSV(`${base}data/MyNeta_Rajasthan_2023.csv`),
     fetchCSV(`${base}data/MyNeta_LokSabha_2024.csv`),

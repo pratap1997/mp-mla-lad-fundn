@@ -31,14 +31,22 @@ Standard DataTables query parameters (`draw`, `start`, `length`, `columns[n][…
 
 | Parameter | Value |
 |---|---|
-| `DistrictId` | district code, 344–373 (30 districts) — **required** |
+| `DistrictId` | district code 344–373, or `0` for the whole state |
 | `FinancialYear` | `2025` or `2026` |
 | `ConstituencyId` | `0` for all |
 | `MlaId` | `0` for all |
 | `ExtSearch` | `""` |
 
-Without `DistrictId` the endpoint returns `recordsFiltered: 0` rather than an
-error, so a scraper that omits it will silently collect nothing.
+**Corrected after building the scraper.** An earlier draft of this survey said
+`DistrictId` was required, because a probe that omitted it came back empty.
+The real cause was the response envelope: this endpoint answers in the *legacy*
+DataTables format, with rows in `aaData` and the count in
+`iTotalDisplayRecords`. The modern `data` and `recordsFiltered` keys are
+present but always empty and zero, so reading them yields a silent, totally
+empty result whatever the filters. `DistrictId=0` works fine and returns the
+whole state. The column names must also match the portal's own request exactly
+— the project column is `workDescription`, not `projectName` as the visible
+table header suggests.
 
 Row fields: `financialYear`, `districtName`, `constituencyName`, `fullName`
 (MLA), `letterNo`, `strRecommendationDate`, `recommendationAmount` (₹ lakh),
