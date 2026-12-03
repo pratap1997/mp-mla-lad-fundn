@@ -39,5 +39,7 @@ npm run check:states            # validate adapters, seat keys and totals
 - `download_dpr_v3.py` — Bulk DPR PDF downloader (`getDPRDetails` API, resumes from cache, URL-encodes Hindi paths).
 - `download_atul_dpr.py` — Targeted DPR PDF downloader for MLA #44 Atul Pradhan (9–10 Lakh works).
 - `scrape_rajasthan.py` — Scrapes Rajasthan RDPRWMS scheme/year-wise data.
+- `scrape_odisha.py` — Scrapes Odisha MLALADS works (23,630 works) + legacy annual totals.
+- `scrape_myneta_all_states.py` — Discovers each state's latest assembly election on MyNeta and scrapes the winners: 3,734 sitting MLAs across 31 states.
 - `scrape_wikipedia.py` — Fetches legislator biographies, rejecting articles that contradict the seat.
 - `verify_wikipedia_bios.py` — Prunes already-scraped biographies that are about the wrong person.

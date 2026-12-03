@@ -120,6 +120,60 @@ only after the Tier 1 and Tier 2 states are settled.
 
 ---
 
+## Profiles and activeness for every state, without fund portals
+
+Fund data is the scarce thing. Legislator data is not — two national sources
+cover states the fund survey writes off.
+
+### MyNeta / ADR — affidavits, all 31 state assemblies
+
+`myneta.info/state_assembly.php?state=<State>` lists every election a state
+has, each linking to `<Slug>/index.php?action=show_winners`. Taking the newest
+slug per state gives the sitting MLAs with party, declared assets,
+liabilities, criminal cases and education.
+
+`scrape_myneta_all_states.py` does the discovery and the scrape:
+**3,734 MLAs across 31 states**, from Sikkim's 31 to Uttar Pradesh's 369.
+
+Two things to know:
+
+- The hrefs on MyNeta are written **unquoted** (`href=/Odisha2024/index.php?…`),
+  so a pattern expecting quotes silently matches nothing.
+- Winner counts run about 10% below each assembly's seat count (UP 369 of 403,
+  Maharashtra 256 of 288). This is MyNeta's own list, not a scraping loss —
+  verified by reproducing the previously committed UP export exactly, same
+  369 rows and the same constituency set.
+
+### NeVA — questions and member profiles, 19 assemblies live
+
+The National e-Vidhan Application is one platform at `<sub>.neva.gov.in`.
+`neva.gov.in` publishes the directory, which separates houses that are live
+("Digital House") from those that have only signed an MoU ("Onboarded").
+
+**Live (19 assemblies):** Assam `asla`, Bihar `bla`, Delhi `dla`, Gujarat
+`gujarat`, Haryana `hrla`, Himachal Pradesh `hpvs`, Manipur `manipur`,
+Meghalaya `mgla`, Mizoram `mizo`, Nagaland `nagaland`, Odisha `odisha`,
+Puducherry `puddu`, Punjab `pvs`, Rajasthan `raj`, Sikkim `sikkim`,
+Tamil Nadu `tnla`, Tripura `tripura`, Uttar Pradesh `upvs`,
+Uttarakhand `utkh`. Councils: Bihar `blc`, UP `uplc`.
+
+**MoU signed, not live (9):** Andhra Pradesh `apa`, Arunachal `arla`,
+Chhattisgarh `chg`, J&K `Jkla`, Jharkhand `Jhla`, Karnataka `kla`,
+Madhya Pradesh `mpla`, Telangana `tsla`, West Bengal `wbla`.
+
+**Not onboarded:** Goa, Kerala, Maharashtra Assembly, Lok Sabha, Rajya Sabha.
+
+Odisha's instance was checked against the structure `scrape_neva_up.py`
+already targets and matches: `/ContactDirectory`, `/Member/Details/<id>`,
+147 members, and Questions / Business / Debates sections. So the existing UP
+scraper should generalise across the 19 live houses, with two caveats worth
+budgeting for: `AssemblyID` is a UP-specific parameter and is absent on
+Odisha, and each portal defaults to its own language (Odia here, Hindi on
+UP), so member names and question subjects arrive in the state script.
+
+A note on method: the UP NeVA scraper disables TLS certificate verification.
+That should be revisited rather than copied into a generalised scraper.
+
 ## What this means for the tracker
 
 The state registry assumed the hard part was per-state code. It isn't — the
