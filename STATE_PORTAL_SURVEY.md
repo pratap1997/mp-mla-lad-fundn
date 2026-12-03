@@ -176,24 +176,49 @@ Verified against the house it was derived from: for Uttar Pradesh it returns
 396 members and 10,004 questions — the same member ids and the same
 per-member counts as `scrape_neva_up.py`, with zero differences.
 
-Results so far:
+All 19 live houses scraped — **2,274 members, 90,962 questions**:
 
-| House | Members | Questions | Notes |
-|---|---|---|---|
-| Uttar Pradesh | 396 | 10,004 | exact parity with the original scraper |
-| Odisha | 147 | 40,839 | full house; unstarred questions dominate |
-| Rajasthan | 199 | 2,215 | profiles lack father's name and education |
-| Delhi | 70 | 323 | full house |
-| Sikkim | 32 | 0 | profiles complete, but no questions published |
+| House | Members | With questions | Questions |
+|---|---:|---:|---:|
+| Odisha | 147 | 131 | 40,839 |
+| Himachal Pradesh | 67 | 64 | 11,688 |
+| Uttar Pradesh | 396 | 177 | 10,004 |
+| Gujarat | 182 | 153 | 6,629 |
+| Bihar | 243 | 217 | 4,741 |
+| Mizoram | 40 | 26 | 4,026 |
+| Tripura | 60 | 51 | 3,108 |
+| Rajasthan | 199 | 167 | 2,215 |
+| Meghalaya | 60 | 42 | 1,849 |
+| Assam | 126 | 89 | 1,692 |
+| Haryana | 90 | 71 | 1,455 |
+| Punjab | 117 | 78 | 946 |
+| Uttarakhand | 70 | 39 | 641 |
+| Manipur | 57 | 27 | 533 |
+| Delhi | 70 | 41 | 323 |
+| Nagaland | 60 | 18 | 186 |
+| Puducherry | 30 | 5 | 55 |
+| Tamil Nadu | 228 | 9 | 32 |
+| Sikkim | 32 | 0 | 0 |
+| **Total** | **2,274** | **1,405** | **90,962** |
 
-Two things this surfaced that are data facts, not bugs:
+Three results are findings rather than failures, each checked rather than
+assumed:
 
-- **Rajasthan's profiles are sparse.** Father's name appears for 7 of 199
-  members and education for 3. Those labels are absent from the pages
-  entirely — confirmed because `extra_json` captured every other unmapped
-  label and these never appear.
-- **Sikkim publishes no member questions**, though its member profiles are
-  the most complete of any house tested (32/32 on every field).
+- **Tamil Nadu** publishes almost no member-level questions, and no notices
+  or committees at all. Verified against the portal: a TN member who *does*
+  have questions returns a populated table, and one who does not returns the
+  identical 1,311-byte empty response as a UP control member. The parser is
+  right; the data is not there.
+- **Sikkim** publishes no questions at all, while having the most complete
+  member profiles of any house.
+- **Rajasthan's** profiles omit father's name (7 of 199) and education
+  (3 of 199) — those labels are absent from the pages, confirmed because
+  `extra_json` captured every other unmapped label and these never appear.
+
+Nine more assemblies have signed an MoU but are not live, so they publish
+nothing yet: Andhra Pradesh, Arunachal, Chhattisgarh, J&K, Jharkhand,
+Karnataka, Madhya Pradesh, Telangana, West Bengal. Goa, Kerala and
+Maharashtra are not onboarded at all.
 
 One portal detail worth keeping: labels use typographic apostrophes
 (`Father’s Name`), so a straight-quote lookup table silently misses the
