@@ -124,6 +124,17 @@ MEMBER_FIELDS = [
     'q_total', 'q_starred', 'q_unstarred',
     'q_short', 'notices', 'committees', 'q_by_year_json', 'extra_json',
 ]
+# What the tracker actually reads. The repo keeps every column; the copy the
+# browser downloads on every page load does not need the ones nothing renders
+# — extra_json alone is 36% of the file.
+WEB_FIELDS = [
+    'state', 'member_id', 'name', 'name_alt', 'constituency', 'party',
+    'photo_url', 'neva_url', 'father_name', 'dob', 'birthplace', 'email',
+    'phone', 'caste_category', 'education', 'interests', 'q_total',
+    'q_starred', 'q_unstarred', 'q_short', 'notices', 'committees',
+    'q_by_year_json',
+]
+
 QUESTION_FIELDS = [
     'house_code', 'state', 'member_id', 'name', 'constituency',
     'q_id', 'q_no', 'q_type', 'date', 'year', 'minister', 'subject',
@@ -433,8 +444,8 @@ def combine_houses():
     rows.sort(key=lambda r: (r.get('state', ''), r.get('constituency', '')))
     write_csv(COMBINED, rows, MEMBER_FIELDS)
     if os.path.isdir(PUBLIC_DATA):
-        shutil.copyfile(COMBINED, os.path.join(PUBLIC_DATA, os.path.basename(COMBINED)))
-        print(f'    copied into {os.path.relpath(PUBLIC_DATA, ROOT)}')
+        # Slim copy for the browser: same rows, only the columns the page uses.
+        write_csv(os.path.join(PUBLIC_DATA, os.path.basename(COMBINED)), rows, WEB_FIELDS)
     houses = {r.get('house_code') for r in rows}
     print(f'    {len(rows):,} members across {len(houses)} houses')
     return len(rows)
