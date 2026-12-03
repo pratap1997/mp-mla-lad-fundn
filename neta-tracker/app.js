@@ -1038,6 +1038,20 @@ function selectState(name) {
     renderGraphifyTree(state);
     if (indiaMap && state.def.mapCenter) indiaMap.setView(state.def.mapCenter, state.def.mapZoom || 7);
   } else {
+    // No fund bundle: clear the table rather than leaving the initial
+    // "Loading fund data…" placeholder sitting there looking like a hang.
+    filtered = [];
+    page = 1;
+    const tbody = document.getElementById('mla-tbody');
+    if (tbody) tbody.innerHTML = '';
+    const meta = document.getElementById('table-meta');
+    if (meta) { meta.textContent = ''; meta.dataset.capNote = ''; }
+    document.getElementById('pagination')?.remove();
+    ['top-spenders', 'low-spenders'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.innerHTML = '';
+    });
+    populateStateFilters(null);
     renderHeroStatsFromProfiles(entry);
   }
 
