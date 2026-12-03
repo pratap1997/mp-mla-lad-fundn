@@ -130,6 +130,32 @@ def scrape_article(title: str) -> tuple[str, str, str, str] | None:
         return None
 
 
+INDIAN_STATES = [
+    'uttar pradesh', 'andhra pradesh', 'arunachal pradesh', 'himachal pradesh',
+    'madhya pradesh', 'tamil nadu', 'west bengal', 'jammu and kashmir',
+    'maharashtra', 'karnataka', 'rajasthan', 'gujarat', 'telangana', 'kerala',
+    'odisha', 'jharkhand', 'chhattisgarh', 'uttarakhand', 'haryana', 'punjab',
+    'bihar', 'assam', 'goa', 'manipur', 'meghalaya', 'mizoram', 'nagaland',
+    'tripura', 'sikkim', 'delhi', 'puducherry', 'ladakh',
+]
+
+# constituency (lowercased) -> state, filled by main() for Lok Sabha seats.
+LS_STATES: dict[str, str] = {}
+
+
+def article_fits_seat(scope: str, constituency: str, title: str,
+                      summary: str, keywords: str) -> bool:
+    """False when the article contradicts the seat it was fetched for."""
+    text = f'{summary} {keywords} {title}'.lower()
+    const = constituency.lower().split('-', 1)[-1].strip()
+    if len(const) > 3 and const in text:
+        return True
+    own = 'uttar pradesh' if scope == 'UP' else LS_STATES.get(constituency.strip().lower(), '').lower()
+    if own and own in text:
+        return True
+    return not [st for st in INDIAN_STATES if st in text and st != own]
+
+
 def process_one(item: tuple[str, str, str]) -> dict | None:
     scope, constituency, name = item
     title = find_wiki_title(name, constituency, scope)
@@ -139,6 +165,13 @@ def process_one(item: tuple[str, str, str]) -> dict | None:
     if not res:
         return None
     url, summary, top_years, top_words = res
+    # Title + "is an Indian politician" is not proof of identity: "Anil Kumar"
+    # matched a Kerala minister and "Manohar Lal" matched Haryana's CM. Reject a
+    # candidate article that names another Indian state and never names this
+    # legislator's own state or constituency. See verify_wikipedia_bios.py,
+    # which applies the same rule to an already-scraped CSV.
+    if not article_fits_seat(scope, constituency, title, summary, top_words):
+        return None
     return {
         'scope': scope,
         'constituency': constituency,
@@ -159,6 +192,8 @@ def main():
     with open(ls_path, encoding='utf-8-sig') as f:
         for r in csv.DictReader(f):
             key = ('LS', r['constituency'])
+            if r.get('state'):
+                LS_STATES[r['constituency'].strip().lower()] = r['state'].strip()
             if key not in seen and r.get('name'):
                 seen.add(key)
                 targets.append(('LS', r['constituency'], r['name']))
