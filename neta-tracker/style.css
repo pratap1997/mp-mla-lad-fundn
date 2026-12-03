@@ -1172,3 +1172,79 @@ h1, h2, h3 { text-wrap: balance; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+
+/* ── State switcher & capability states ─────────────────────────────────── */
+
+.state-switcher-bar {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+  padding: .85rem 1rem;
+  margin-bottom: 1.25rem;
+  background: var(--color-surface-alt, rgba(127, 127, 127, .06));
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+}
+
+.state-switcher-label {
+  font-size: .76rem;
+  font-weight: 700;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+
+.state-switcher {
+  display: flex;
+  gap: .5rem;
+  flex-wrap: wrap;
+}
+
+.state-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: .1rem;
+  padding: .5rem .9rem;
+  border: 1px solid var(--color-border);
+  border-radius: 9px;
+  background: var(--color-surface, #fff);
+  color: var(--color-text);
+  cursor: pointer;
+  transition: border-color .15s ease, background .15s ease, color .15s ease;
+}
+
+.state-btn:hover { border-color: var(--color-primary); }
+
+.state-btn.is-active {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  color: #fff;
+}
+
+.state-btn-name { font-size: .92rem; font-weight: 700; line-height: 1.2; }
+.state-btn-sub  { font-size: .72rem; opacity: .75; }
+
+/* A value the source portal does not publish — never render it as zero. */
+.cell-na { color: var(--color-text-muted); cursor: help; }
+
+.chart-na,
+.section-na {
+  margin: .75rem 0 0;
+  padding: .85rem 1rem;
+  font-size: .85rem;
+  line-height: 1.5;
+  color: var(--color-text-secondary);
+  background: var(--color-surface-alt, rgba(127, 127, 127, .06));
+  border: 1px dashed var(--color-border);
+  border-radius: 10px;
+}
+
+.section--unavailable .section-header { opacity: .6; }
+
+@media (max-width: 640px) {
+  .state-switcher-bar { flex-direction: column; align-items: stretch; gap: .6rem; }
+  .state-switcher { width: 100%; }
+  .state-btn { flex: 1 1 auto; }
+}

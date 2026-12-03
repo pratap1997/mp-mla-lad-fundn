@@ -1,6 +1,21 @@
 // Client-side Civic RAG Chatbot over Neta Tracker datasets (Sansad, PRS, MyNeta, UP NeVA, UP/Raj LAD)
 
+import { seatRows } from './state-data.js';
+import { expandTopicTokens } from './topics.js';
+
 const GEMINI_KEY_STORAGE = 'nt_gemini_key';
+
+/**
+ * True only for a usable number. Entities are built from several datasets and a
+ * field is `undefined` when its source row is missing entirely — `x !== null`
+ * lets those through, and `Number.isNaN(undefined)` is false, so unguarded
+ * checks both printed "undefined%" and floated data-less rows to the top of
+ * every ranking (a bye-election winner ranked #1 "by attendance" with no
+ * attendance record at all).
+ */
+function hasNum(v) {
+  return v !== null && v !== undefined && v !== '' && !Number.isNaN(Number(v));
+}
 
 function esc(s) {
   return String(s ?? '')
@@ -27,7 +42,8 @@ const STOP_WORDS = new Set([
 
 function buildUnifiedEntities(data, normConst, num) {
   const entities = [];
-  const { allRows, mynetaData, upVidhanData, nevaActiveness, sansadLsData, prsLsData, wikiBiosData } = data;
+  const { stateBundles, mynetaData, upVidhanData, nevaActiveness, sansadLsData, prsLsData, wikiBiosData } = data;
+  const upFunds = stateBundles?.get('UP') || null;
   const wikiMap = {};
   (wikiBiosData || []).forEach(w => { wikiMap[`${w.scope}:${normConst(w.constituency)}`] = w; });
 
@@ -98,31 +114,16 @@ function buildUnifiedEntities(data, normConst, num) {
     if (n.name_en) nevaMap[n.name_en.toLowerCase().trim()] = n;
   });
 
-  const ladByConst = {};
-  (allRows || []).forEach(r => {
-    const raw = (r['MLA Name & Constituency'] || '').toLowerCase();
-    const alloc = num(r['Allocated Funds (Lakhs)']);
-    const spent = num(r['Expenditure (Lakhs)']);
-    if (!ladByConst[raw]) ladByConst[raw] = { alloc: 0, spent: 0 };
-    ladByConst[raw].alloc += alloc;
-    ladByConst[raw].spent += spent;
-  });
 
   (upVidhanData || []).forEach(u => {
     const k = normConst(u.ac_name_en);
     const m = mnUpMap[k];
     const wk = wikiMap[`UP:${k}`];
     const nv = nevaMap[(u.ac_name_hi || '').trim()] || nevaMap[(u.mla_name_en || '').toLowerCase().trim()];
-    let ladAlloc = 0;
-    let ladSpent = 0;
-    const acHi = (u.ac_name_hi || '').toLowerCase();
-    const nmHi = (u.mla_name_hi || '').replace(/^श्री\s+|^श्रीमती\s+|^डॉ\.\s+/, '').trim().toLowerCase();
-    for (const [key, val] of Object.entries(ladByConst)) {
-      if ((acHi && key.includes(acHi)) || (nmHi && key.includes(nmHi))) {
-        ladAlloc += val.alloc;
-        ladSpent += val.spent;
-      }
-    }
+    // Join on AC number, never on name substring (see lad-join.js).
+    const ladRows = seatRows(upFunds, u.ac_name_en);
+    const ladAlloc = ladRows.reduce((t, r) => t + r.allocated, 0);
+    const ladSpent = ladRows.reduce((t, r) => t + (r.spent || 0), 0);
     entities.push({
       scope: 'UP',
       constKey: u.ac_name_en,
@@ -173,16 +174,16 @@ function formatEntitySummary(e, fmt) {
   const meta = [];
   if (e.party) meta.push(`Party: ${esc(e.party)}`);
   if (e.stateOrDistrict) meta.push(esc(e.stateOrDistrict));
-  if (e.ladAlloc > 0) {
+  if (hasNum(e.ladAlloc) && e.ladAlloc > 0) {
     const pct = ((e.ladSpent / e.ladAlloc) * 100).toFixed(1);
     meta.push(`LAD Spent: ₹${fmt(e.ladSpent)}L / ₹${fmt(e.ladAlloc)}L (${pct}%)`);
   }
-  if (e.attendance !== null && !Number.isNaN(e.attendance)) meta.push(`Attendance: ${e.attendance}%`);
-  if (e.questions !== null) meta.push(`Questions: ${e.questions}`);
-  if (e.debates !== null && e.debates !== undefined) meta.push(`Debates: ${e.debates}`);
-  if (e.notices !== null && e.notices !== undefined) meta.push(`Notices: ${e.notices}`);
+  if (hasNum(e.attendance)) meta.push(`Attendance: ${e.attendance}%`);
+  if (hasNum(e.questions)) meta.push(`Questions: ${e.questions}`);
+  if (hasNum(e.debates)) meta.push(`Debates: ${e.debates}`);
+  if (hasNum(e.notices)) meta.push(`Notices: ${e.notices}`);
   if (e.assetsDisp) meta.push(`Assets: ${esc(e.assetsDisp)}`);
-  if (e.cases !== null && e.cases !== undefined) meta.push(`Criminal Cases: ${e.cases}`);
+  if (hasNum(e.cases)) meta.push(`Criminal Cases: ${e.cases}`);
   if (e.education) meta.push(`Education: ${esc(e.education)}`);
   if (e.phone) meta.push(`Phone: ${esc(e.phone)}`);
   const bio = e.wikiSummary ? `<div class="rag-rec-meta">${esc(e.wikiSummary.slice(0, 240))}${e.wikiSummary.length > 240 ? '…' : ''}</div>` : '';
@@ -226,7 +227,7 @@ async function answerQuery(query, ctx) {
     let ranked = [];
     let metricLabel = '';
     if (/\b(lad|fund|spend|spent|expenditure|utilisation|utilization|money)\b/.test(qLower)) {
-      const withLad = entities.filter(e => e.scope === 'UP' && e.ladAlloc > 0);
+      const withLad = entities.filter(e => e.scope === 'UP' && hasNum(e.ladAlloc) && e.ladAlloc > 0);
       if (/\b(utilisation|utilization|percent|%)\b/.test(qLower)) {
         ranked = [...withLad].sort((a, b) => (a.ladSpent / a.ladAlloc) - (b.ladSpent / b.ladAlloc));
         metricLabel = 'LAD Fund Utilisation % (UP MLAs)';
@@ -235,25 +236,25 @@ async function answerQuery(query, ctx) {
         metricLabel = 'LAD Fund Expenditure (UP MLAs)';
       }
     } else if (/\b(asset|assets|richest|wealth|poorest|property)\b/.test(qLower)) {
-      ranked = pool.filter(e => e.assetsInr !== null).sort((a, b) => a.assetsInr - b.assetsInr);
+      ranked = pool.filter(e => hasNum(e.assetsInr)).sort((a, b) => a.assetsInr - b.assetsInr);
       metricLabel = 'Declared Assets';
     } else if (/\b(case|cases|criminal)\b/.test(qLower)) {
-      ranked = pool.filter(e => e.cases !== null).sort((a, b) => a.cases - b.cases);
+      ranked = pool.filter(e => hasNum(e.cases)).sort((a, b) => a.cases - b.cases);
       metricLabel = 'Declared Criminal Cases';
     } else if (/\b(attendance|present)\b/.test(qLower)) {
-      ranked = entities.filter(e => e.scope === 'LS' && e.attendance !== null && !Number.isNaN(e.attendance))
+      ranked = entities.filter(e => e.scope === 'LS' && hasNum(e.attendance))
         .sort((a, b) => a.attendance - b.attendance);
       metricLabel = '18th Lok Sabha Attendance %';
     } else if (/\b(debate|debates)\b/.test(qLower)) {
-      ranked = entities.filter(e => e.scope === 'LS' && e.debates !== null)
+      ranked = entities.filter(e => e.scope === 'LS' && hasNum(e.debates))
         .sort((a, b) => a.debates - b.debates);
       metricLabel = '18th Lok Sabha Debates';
     } else if (/\b(bill|bills)\b/.test(qLower)) {
-      ranked = entities.filter(e => e.scope === 'LS' && e.bills !== null)
+      ranked = entities.filter(e => e.scope === 'LS' && hasNum(e.bills))
         .sort((a, b) => a.bills - b.bills);
       metricLabel = 'Private Member Bills';
     } else if (/\b(question|questions|active|activeness)\b/.test(qLower)) {
-      ranked = pool.filter(e => e.questions !== null).sort((a, b) => a.questions - b.questions);
+      ranked = pool.filter(e => hasNum(e.questions)).sort((a, b) => a.questions - b.questions);
       metricLabel = 'Questions Asked';
     }
 
@@ -272,11 +273,14 @@ async function answerQuery(query, ctx) {
     const topicTokens = tokens.filter(t => !['question', 'questions', 'asked', 'about', 'assembly', 'neva', 'up', 'mla', 'mlas', 'vidhan', 'sabha'].includes(t));
     if (topicTokens.length) {
       const qs = await loadNevaQuestions();
+      // NeVA subjects are written in Hindi, so an English topic word is first
+      // expanded to its Hindi equivalents ("roads" -> सड़क, मार्ग, पुल, ...).
+      const { terms, topics } = expandTopicTokens(topicTokens);
       const scored = [];
       for (const qRow of qs) {
-        const hay = `${qRow.subject || ''} ${qRow.ministry || ''} ${qRow.mla_name_hi || ''} ${qRow.constituency_hi || ''}`.toLowerCase();
+        const hay = `${qRow.subject || ''} ${qRow.minister || ''} ${qRow.name_en || ''} ${qRow.constituency_hi || ''}`.toLowerCase();
         let score = 0;
-        for (const t of topicTokens) {
+        for (const t of terms) {
           if (hay.includes(t)) score += 2;
         }
         if (score > 0) scored.push({ score, qRow });
@@ -284,8 +288,9 @@ async function answerQuery(query, ctx) {
       scored.sort((a, b) => b.score - a.score);
       const hits = scored.slice(0, 5).map(s => s.qRow);
       if (hits.length) {
-        const html = `<p>Found <strong>${scored.length.toLocaleString('en-IN')}</strong> matching questions in 18th UP Vidhan Sabha (showing top ${hits.length}):</p>` +
-          `<ul class="rag-list">${hits.map(q => `<li><strong>${esc(q.subject)}</strong><div class="rag-rec-meta">${esc(q.mla_name_hi)} (${esc(q.constituency_hi)}) &middot; ${esc(q.ministry || '—')} &middot; ${esc(q.q_type)} &middot; ${esc(q.date || '')}</div></li>`).join('')}</ul>`;
+        const topicNote = topics.length ? ` on <strong>${esc(topics.join(', '))}</strong>` : '';
+        const html = `<p>Found <strong>${scored.length.toLocaleString('en-IN')}</strong> matching questions${topicNote} in 18th UP Vidhan Sabha (showing top ${hits.length}):</p>` +
+          `<ul class="rag-list">${hits.map(q => `<li><strong>${esc(q.subject)}</strong><div class="rag-rec-meta">${esc(q.name_en)} (${esc(q.constituency_hi)}) &middot; ${esc(q.minister || '—')} &middot; ${esc(q.q_type)} &middot; ${esc(q.date || '')}</div></li>`).join('')}</ul>`;
         return { html, citeEntities: [], rawContext: hits.map(h => JSON.stringify(h)).join('\n') };
       }
     }
@@ -311,9 +316,9 @@ async function answerQuery(query, ctx) {
     const lsCount = entities.filter(e => e.scope === 'LS').length;
     const upCount = entities.filter(e => e.scope === 'UP').length;
     const rajCount = entities.filter(e => e.scope === 'RAJ').length;
-    const totAlloc = (data.allRows || []).reduce((s, r) => s + num(r['Allocated Funds (Lakhs)']), 0);
-    const totSpent = (data.allRows || []).reduce((s, r) => s + num(r['Expenditure (Lakhs)']), 0);
-    const avgAttRows = entities.filter(e => e.scope === 'LS' && e.attendance !== null && !Number.isNaN(e.attendance));
+    const totAlloc = upFunds ? upFunds.totals.allocated : 0;
+    const totSpent = upFunds ? (upFunds.totals.spent || 0) : 0;
+    const avgAttRows = entities.filter(e => e.scope === 'LS' && hasNum(e.attendance));
     const avgAtt = avgAttRows.length ? (avgAttRows.reduce((s, e) => s + e.attendance, 0) / avgAttRows.length).toFixed(1) : '—';
     const rawContext = `LS MPs: ${lsCount}, UP MLAs: ${upCount}, Raj MLAs: ${rajCount}, UP LAD Allocated: ₹${(totAlloc / 100).toFixed(0)} Cr, Spent: ₹${(totSpent / 100).toFixed(0)} Cr, Avg LS Attendance: ${avgAtt}%`;
     const html = `<p><strong>Portal Data Summary:</strong></p><ul class="rag-list">
@@ -329,8 +334,8 @@ async function answerQuery(query, ctx) {
   const scored = [];
   for (const e of pool) {
     let score = 0;
-    const nameL = e.name.toLowerCase();
-    const constL = e.constituency.toLowerCase();
+    const nameL = (e.name || '').toLowerCase();
+    const constL = (e.constituency || '').toLowerCase();
     if (constL && qLower.includes(constL)) score += 12;
     if (nameL && qLower.includes(nameL)) score += 15;
     for (const t of tokens) {
@@ -352,16 +357,17 @@ async function answerQuery(query, ctx) {
   // Fallback: search UP NeVA questions if no entity matched
   if (tokens.length >= 1) {
     const qs = await loadNevaQuestions();
+    const { terms: fbTerms } = expandTopicTokens(tokens);
     const qHits = [];
     for (const qRow of qs) {
-      const hay = `${qRow.subject || ''} ${qRow.ministry || ''}`.toLowerCase();
-      if (tokens.every(t => hay.includes(t))) {
+      const hay = `${qRow.subject || ''} ${qRow.minister || ''}`.toLowerCase();
+      if (fbTerms.some(t => hay.includes(t))) {
         qHits.push(qRow);
         if (qHits.length >= 4) break;
       }
     }
     if (qHits.length) {
-      const html = `<p>Found matching 18th UP Assembly questions:</p><ul class="rag-list">${qHits.map(q => `<li><strong>${esc(q.subject)}</strong><div class="rag-rec-meta">${esc(q.mla_name_hi)} (${esc(q.constituency_hi)}) &middot; ${esc(q.ministry || '—')}</div></li>`).join('')}</ul>`;
+      const html = `<p>Found matching 18th UP Assembly questions:</p><ul class="rag-list">${qHits.map(q => `<li><strong>${esc(q.subject)}</strong><div class="rag-rec-meta">${esc(q.name_en)} (${esc(q.constituency_hi)}) &middot; ${esc(q.minister || '—')}</div></li>`).join('')}</ul>`;
       return { html, citeEntities: [], rawContext: qHits.map(h => JSON.stringify(h)).join('\n') };
     }
   }

@@ -22,7 +22,7 @@
         </a>
         <nav class="nav-links" aria-label="Primary">
           <a href="#india-explorer" class="nav-link" data-i18n="navMap">India Map</a>
-          <a href="#mla-data" class="nav-link" data-i18n="navMlas">MLA Funds</a>
+          <a href="#mla-data" class="nav-link" data-i18n="navMlas">State Funds</a>
           <a href="#charts" class="nav-link" data-i18n="navCharts">Charts</a>
           <a href="#activeness" class="nav-link" data-i18n="navActiveness">Activeness</a>
           <a href="#profiles" class="nav-link" data-i18n="navProfiles">Directory</a>
@@ -81,7 +81,7 @@
             </div>
             <div class="stat-divider" aria-hidden="true"></div>
             <div class="stat-item">
-              <span class="stat-num">4</span>
+              <span class="stat-num" id="stat-years">4</span>
               <span class="stat-label" data-i18n="statYears">Financial Years</span>
             </div>
           </div>
@@ -124,10 +124,15 @@
 
       <section class="section" id="mla-data">
         <div class="container">
+          <div class="state-switcher-bar">
+            <span class="state-switcher-label">Choose a state</span>
+            <div id="state-switcher" class="state-switcher" role="tablist" aria-label="Select state"></div>
+          </div>
+
           <div class="section-header map-header">
             <div>
-              <h2 class="section-title" data-i18n="secMlaTitle">MLA Fund Summary &amp; Rankings</h2>
-              <p class="section-desc" data-i18n="secMlaDesc">Year-wise financial data and performance rankings for all 512 Uttar Pradesh MLAs and MLCs</p>
+              <h2 class="section-title"><span data-state-name>Uttar Pradesh</span> &mdash; MLA Fund Summary &amp; Rankings</h2>
+              <p class="section-desc">Year-wise financial data and performance rankings, straight from the state&rsquo;s own fund portal</p>
             </div>
             <div class="map-controls" role="tablist" aria-label="MLA fund view">
               <button type="button" class="map-btn is-active" data-mla-view="table" role="tab" aria-selected="true">All MLAs Table</button>
@@ -282,18 +287,6 @@
         </div>
       </section>
 
-      <section class="section" id="rajasthan">
-        <div class="container">
-          <div class="section-header">
-            <h2 class="section-title" data-i18n="secRajTitle">Rajasthan MLA Funds</h2>
-            <p class="section-desc" data-i18n="secRajDesc">Scheme-wise MLA-LAD spending from Rajasthan Rural Development portal</p>
-          </div>
-          <div class="raj-grid" id="raj-grid">
-            <div class="loading-placeholder">Loading Rajasthan data...</div>
-          </div>
-        </div>
-      </section>
-
       <section class="section section--alt" id="profiles">
         <div class="container">
           <div class="section-header map-header">
@@ -346,8 +339,8 @@
             <h2 class="section-title" data-i18n="secActivenessTitle">Legislative Activeness &amp; Questions (UP NeVA)</h2>
             <p class="section-desc" data-i18n="secActivenessDesc">Assembly questions asked (Starred, Unstarred, Short Notice), year-wise trends (2022 to 2026), and top active MLAs from upvs.neva.gov.in</p>
           </div>
-          <div class="kpi-chips" id="activeness-kpis" style="margin-bottom:1.25rem"></div>
-          <div class="charts-grid">
+          <div class="kpi-chips cap-body" id="activeness-kpis" style="margin-bottom:1.25rem"></div>
+          <div class="charts-grid cap-body">
             <div class="chart-panel">
               <h3 class="chart-heading">Year-wise Questions Asked (18th Assembly)</h3>
               <div class="chart-canvas-wrap"><canvas id="neva-year-chart" aria-label="Year-wise questions asked in 18th UP Assembly"></canvas></div>
@@ -362,7 +355,7 @@
             </div>
           </div>
 
-          <div class="issue-heatmap-panel" id="issue-heatmap">
+          <div class="issue-heatmap-panel cap-body" id="issue-heatmap">
             <div class="issue-heatmap-head">
               <div>
                 <h3 class="chart-heading">Citizen Issue Heatmap (10,004 Assembly Questions)</h3>

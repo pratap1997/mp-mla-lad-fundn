@@ -6,5 +6,10 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     emptyOutDir: true,
+  },
+  server: {
+    // dist/ lives inside the project root, so a production build run while the
+    // dev server is up otherwise triggers an endless HMR full-reload storm.
+    watch: { ignored: ['**/dist/**'] },
   }
 })

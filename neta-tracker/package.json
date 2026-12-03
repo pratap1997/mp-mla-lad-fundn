@@ -1,11 +1,12 @@
 {
   "name": "neta-tracker",
   "version": "1.0.0",
-  "description": "Open MLA/MP LAD Fund Public Tracker — India",
+  "description": "Open MLA/MP LAD Fund Public Tracker \u2014 India",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "check:states": "node scripts/check-states.mjs"
   },
   "dependencies": {
     "@kanaries/graphic-walker": "^0.6.0",

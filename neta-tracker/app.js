@@ -5,6 +5,10 @@ import { TRANSLATIONS } from './i18n.js';
 import { normalizeDistrictKey } from './geo.js';
 import { mountExplorer } from './explorer.jsx';
 import { initRagChatbot } from './rag-chatbot.js';
+import { ISSUE_TOPICS } from './topics.js';
+import { acKeyFromEnglish } from './lad-join.js';
+import { STATES, getState, buildStateData, seatRows, totalsFor } from './state-data.js';
+import { normConst, normKey } from './norm.js';
 
 const GITHUB_RAW = 'https://raw.githubusercontent.com/pratap1997/mp-mla-lad-fundn/main';
 const DATA_SOURCES = {
@@ -13,9 +17,12 @@ const DATA_SOURCES = {
 };
 
 let lang = localStorage.getItem('nt_lang') || 'en';
-let allRows = [];
+// Fund data is held per state as a StateData bundle (see state-data.js).
+// Sections read the ACTIVE bundle, never a state-specific array, so adding a
+// state is a registry entry plus a CSV — not a change to any section.
+let stateBundles = new Map();   // code -> StateData
+let activeStateCode = localStorage.getItem('nt_state') || 'UP';
 let filtered = [];
-let rajData = [];
 let page = 1;
 const PAGE_SIZE = 50;
 
@@ -61,6 +68,24 @@ function mlaSplit(raw) {
   return m ? m[1] : (raw || '');
 }
 
+/**
+ * Fund rows for one seat, joined on AC number (see lad-join.js).
+ * `acName` is any roster value carrying the "13-" prefix; returns [] when the
+ * seat has no number (MLCs, Rajasthan, Lok Sabha) rather than guessing.
+ */
+function ladRowsForAc(acName, stateCode = 'UP') {
+  return seatRows(stateBundles.get(stateCode), acName);
+}
+
+function activeState() {
+  return stateBundles.get(activeStateCode) || null;
+}
+
+/** Fund rows for the active state, or [] before load finishes. */
+function activeRows() {
+  return activeState()?.rows || [];
+}
+
 function utilColor(pct) {
   if (pct >= 80) return '#059669';
   if (pct >= 50) return '#d97706';
@@ -101,16 +126,23 @@ function applyLanguage(nextLang) {
 }
 
 // ── Filters & Table ─────────────────────────────────────────
-function populateDistricts(rows) {
-  const sel = document.getElementById('district-filter');
-  if (!sel) return;
-  const dists = Array.from(new Set(rows.map(r => (r['Nodal District'] || '').trim()).filter(Boolean))).sort();
-  dists.forEach(d => {
-    const opt = document.createElement('option');
-    opt.value = d;
-    opt.textContent = d;
-    sel.appendChild(opt);
-  });
+/**
+ * Rebuild the district / year / house selects from whichever state is active.
+ * A select whose state has nothing to offer is hidden rather than left showing
+ * a lone "All ..." option that does nothing.
+ */
+function populateStateFilters(stateData) {
+  const fill = (id, values, allLabel) => {
+    const sel = document.getElementById(id);
+    if (!sel) return;
+    sel.innerHTML = `<option value="">${allLabel}</option>` +
+      values.map(v => `<option value="${v.replace(/"/g, '&quot;')}">${v}</option>`).join('');
+    sel.hidden = values.length < 2;
+    sel.value = '';
+  };
+  fill('district-filter', stateData?.districts || [], 'All Districts');
+  fill('year-filter', stateData?.years || [], 'All Years');
+  fill('house-filter', stateData?.capabilities?.houses ? (stateData.houses || []) : [], 'Both Houses');
 }
 
 function applyFilters() {
@@ -119,16 +151,12 @@ function applyFilters() {
   const house = document.getElementById('house-filter')?.value || '';
   const distFilter = document.getElementById('district-filter')?.value || '';
 
-  filtered = allRows.filter(row => {
-    const mlaName = (row['MLA Name & Constituency'] || '').toLowerCase();
-    const dist = (row['Nodal District'] || '').trim();
-    const rowYear = row['Year Label'] || row['Financial Year'] || '';
-    const rowHouse = row['House'] || '';
-
-    if (q && !mlaName.includes(q) && !dist.toLowerCase().includes(q)) return false;
-    if (year && !rowYear.includes(year)) return false;
-    if (house && !rowHouse.includes(house)) return false;
-    if (distFilter && dist !== distFilter) return false;
+  filtered = activeRows().filter(row => {
+    const haystack = `${row.memberName} ${row.constituency} ${row.district}`.toLowerCase();
+    if (q && !haystack.includes(q)) return false;
+    if (year && !row.year.includes(year)) return false;
+    if (house && !row.house.includes(house)) return false;
+    if (distFilter && row.district !== distFilter) return false;
     return true;
   });
 
@@ -152,37 +180,36 @@ function renderTable() {
   const start = (page - 1) * PAGE_SIZE;
   const slice = filtered.slice(start, start + PAGE_SIZE);
 
+  const canSpend = activeState()?.capabilities?.spend;
+
   tbody.innerHTML = slice.map((row, idx) => {
-    const alloc = num(row['Allocated Funds (Lakhs)']);
-    const sanc = num(row['Sanctioned Amount (Lakhs)']);
-    const spent = num(row['Expenditure (Lakhs)']);
-    const rem = num(row['Remaining Balance (Lakhs)']);
-    const pct = alloc > 0 ? Math.min(100, (spent / alloc) * 100) : 0;
-    const color = utilColor(pct);
-    const house = row['House'] || '';
-    const isVS = house.includes('Sabha');
-    const year = row['Year Label'] || row['Financial Year'] || '';
-    const name = mlaSplit(row['MLA Name & Constituency'] || '');
-    const dist = row['Nodal District'] || '';
+    const isVS = row.house.includes('Sabha');
+    const spentCell = row.spent === null ? '<span class="cell-na" title="Not published by this portal">—</span>' : `₹${fmt(row.spent)}`;
+    const remCell = row.remaining === null ? '<span class="cell-na">—</span>' : `₹${fmt(row.remaining)}`;
+
+    let utilCell = '<span class="cell-na" title="This portal publishes sanctions only, not expenditure">—</span>';
+    if (canSpend && row.spent !== null && row.allocated > 0) {
+      const pct = Math.min(100, (row.spent / row.allocated) * 100);
+      const color = utilColor(pct);
+      utilCell = `<div class="util-bar-wrap">
+          <div class="util-bar"><div class="util-bar-fill" style="width:${pct.toFixed(1)}%;background:${color}"></div></div>
+          <span class="util-pct" style="color:${color}">${pct.toFixed(0)}%</span>
+        </div>`;
+    }
 
     return `<tr data-row-idx="${start + idx}">
       <td>
-        <div class="mla-name">${name}</div>
-        <div class="mla-area">${dist}</div>
+        <div class="mla-name">${row.memberName}</div>
+        <div class="mla-area">${row.constituency || row.district}</div>
       </td>
-      <td><span class="house-badge ${isVS ? 'house-badge--vs' : 'house-badge--vp'}">${isVS ? 'Vidhan Sabha' : 'Vidhan Parishad'}</span></td>
-      <td>${year}</td>
-      <td>${dist}</td>
-      <td class="num">₹${fmt(alloc)}</td>
-      <td class="num">₹${fmt(sanc)}</td>
-      <td class="num">₹${fmt(spent)}</td>
-      <td class="num">₹${fmt(rem)}</td>
-      <td class="num">
-        <div class="util-bar-wrap">
-          <div class="util-bar"><div class="util-bar-fill" style="width:${pct.toFixed(1)}%;background:${color}"></div></div>
-          <span class="util-pct" style="color:${color}">${pct.toFixed(0)}%</span>
-        </div>
-      </td>
+      <td><span class="house-badge ${isVS ? 'house-badge--vs' : 'house-badge--vp'}">${row.house}</span></td>
+      <td>${row.year}</td>
+      <td>${row.district || '—'}</td>
+      <td class="num">₹${fmt(row.allocated)}</td>
+      <td class="num">₹${fmt(row.sanctioned)}</td>
+      <td class="num">${spentCell}</td>
+      <td class="num">${remCell}</td>
+      <td class="num">${utilCell}</td>
     </tr>`;
   }).join('');
 
@@ -297,9 +324,10 @@ function renderWholesomeModal({ titleText, vs, myneta, mynetaPrev, neva, sansad,
   const searchQuery = encodeURIComponent(`${neva?.name_en || vs?.mla_name_en || sansad?.name || myneta?.['Candidate'] || titleText} ${constituency} MLA MP`);
   const photoUrl = neva?.photo_url || sansad?.photo_url || '';
 
-  const totAlloc = (ladRows || []).reduce((s, r) => s + num(r['Allocated Funds (Lakhs)']), 0);
-  const totSpent = (ladRows || []).reduce((s, r) => s + num(r['Expenditure (Lakhs)']), 0);
-  const utilPct = totAlloc > 0 ? `${((totSpent / totAlloc) * 100).toFixed(1)}%` : '—';
+  const totAlloc = (ladRows || []).reduce((s, r) => s + r.allocated, 0);
+  const totSpent = (ladRows || []).reduce((s, r) => s + (r.spent || 0), 0);
+  const spendKnown = (ladRows || []).some(r => r.spent !== null);
+  const utilPct = (spendKnown && totAlloc > 0) ? `${((totSpent / totAlloc) * 100).toFixed(1)}%` : '—';
   const qTotal = neva ? Number(neva.q_total_18 || 0) : null;
   const nTotal = neva ? Number(neva.notices_18 || 0) : null;
   const cases = myneta ? Number(myneta['Criminal Cases'] || 0) : null;
@@ -343,8 +371,8 @@ function renderWholesomeModal({ titleText, vs, myneta, mynetaPrev, neva, sansad,
 
     <div class="modal-snapshot">
       <div class="modal-snap-cell">
-        <span class="modal-snap-val">${ladRows?.length ? `₹${fmt(totSpent)}L` : (sansad?.terms ? `${sansad.terms} Term(s)` : '—')}</span>
-        <span class="modal-snap-lbl">${ladRows?.length ? `LAD Spent (${utilPct})` : 'Lok Sabha Terms'}</span>
+        <span class="modal-snap-val">${ladRows?.length ? `₹${fmt(spendKnown ? totSpent : totAlloc)}L` : (sansad?.terms ? `${sansad.terms} Term(s)` : '—')}</span>
+        <span class="modal-snap-lbl">${ladRows?.length ? (spendKnown ? `LAD Spent (${utilPct})` : 'LAD Allocated') : 'Lok Sabha Terms'}</span>
       </div>
       <div class="modal-snap-cell">
         <span class="modal-snap-val">${neva ? `${qTotal} Q / ${nTotal} N` : (prs ? `${prs['Questions Asked'] || 0} Q / ${prs['Debates'] || 0} D` : '—')}</span>
@@ -377,16 +405,16 @@ function renderWholesomeModal({ titleText, vs, myneta, mynetaPrev, neva, sansad,
             </thead>
             <tbody>
               ${ladRows.map(h => `<tr>
-                <td>${h['Year Label'] || h['Financial Year'] || ''}</td>
-                <td class="num">₹${fmt(h['Allocated Funds (Lakhs)'])}</td>
-                <td class="num">₹${fmt(h['Sanctioned Amount (Lakhs)'])}</td>
-                <td class="num">₹${fmt(h['Expenditure (Lakhs)'])}</td>
-                <td class="num">₹${fmt(h['Remaining Balance (Lakhs)'])}</td>
+                <td>${h.year}</td>
+                <td class="num">₹${fmt(h.allocated)}</td>
+                <td class="num">₹${fmt(h.sanctioned)}</td>
+                <td class="num">${h.spent === null ? '<span class="cell-na">—</span>' : `₹${fmt(h.spent)}`}</td>
+                <td class="num">${h.remaining === null ? '<span class="cell-na">—</span>' : `₹${fmt(h.remaining)}`}</td>
               </tr>`).join('')}
             </tbody>
           </table>
         </div>
-      ` : '<div style="color:var(--color-text-muted);padding:.75rem 0">Year-wise MLA-LAD fund table is available for UP Assembly MLAs and MLCs.</div>'}
+      ` : '<div style="color:var(--color-text-muted);padding:.75rem 0">No MLA-LAD fund record is published for this seat in the datasets loaded here.</div>'}
     </div>
 
     <div class="modal-pane" data-mpane="activeness" hidden>
@@ -488,10 +516,12 @@ function renderWholesomeModal({ titleText, vs, myneta, mynetaPrev, neva, sansad,
     modalFundChart = new Chart(fCanvas, {
       type: 'bar',
       data: {
-        labels: ladRows.map(h => h['Year Label'] || h['Financial Year'] || ''),
+        labels: ladRows.map(h => h.year),
         datasets: [
-          { label: 'Allocated (L)', data: ladRows.map(h => num(h['Allocated Funds (Lakhs)'])), backgroundColor: '#16428c' },
-          { label: 'Spent (L)', data: ladRows.map(h => num(h['Expenditure (Lakhs)'])), backgroundColor: '#047857' },
+          { label: 'Allocated (L)', data: ladRows.map(h => h.allocated), backgroundColor: '#16428c' },
+          spendKnown
+            ? { label: 'Spent (L)', data: ladRows.map(h => h.spent || 0), backgroundColor: '#047857' }
+            : { label: 'Sanctioned (L)', data: ladRows.map(h => h.sanctioned), backgroundColor: '#d97706' },
         ],
       },
       options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } } },
@@ -543,20 +573,26 @@ function renderWholesomeModal({ titleText, vs, myneta, mynetaPrev, neva, sansad,
   }
 }
 
+/** Open the detail modal from a canonical fund row of the active state. */
 function openMlaModal(row) {
-  const rawName = row['MLA Name & Constituency'] || '';
-  const ladRows = allRows.filter(r => r['MLA Name & Constituency'] === rawName);
-  const myneta = findMyNetaMatch(rawName);
-  const vs = findVidhanMatch(rawName, myneta);
-  const neva = findNevaMatch(rawName, vs, myneta);
+  const state = activeState();
+  const ladRows = state?.bySeat.get(row.seatKey) || [row];
+  const caps = state?.capabilities || {};
+  const rawName = row.raw?.['MLA Name & Constituency'] || row.memberName;
+
+  // Roster / activeness joins only exist for states that publish them.
+  const myneta = caps.affidavits ? findMyNetaMatch(rawName) : null;
+  const vs = caps.roster ? findVidhanMatch(rawName, myneta) : null;
+  const neva = caps.activeness ? findNevaMatch(rawName, vs, myneta) : null;
+
   renderWholesomeModal({
-    titleText: mlaSplit(rawName),
+    titleText: row.memberName,
     vs,
     myneta,
     neva,
     ladRows,
-    fallbackDistrict: row['Nodal District'],
-    fallbackHouse: row['House'],
+    fallbackDistrict: row.district,
+    fallbackHouse: `${row.house} · ${state?.def.nameEn || ''}`,
   });
 }
 
@@ -571,38 +607,54 @@ function setupModal() {
 // ── Export Filtered CSV ─────────────────────────────────────
 function exportFilteredCSV() {
   if (!filtered.length) return;
-  const csv = Papa.unparse(filtered);
+  // Export the untouched source rows so the download still matches the portal.
+  const csv = Papa.unparse(filtered.map(r => r.raw));
   const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = 'neta-tracker-filtered.csv';
+  a.download = `neta-tracker-${activeStateCode.toLowerCase()}-filtered.csv`;
   a.click();
   URL.revokeObjectURL(url);
 }
 
 // ── Rankings ────────────────────────────────────────────────
 function updateRankings() {
-  const byMLA = {};
+  const state = activeState();
+  const canSpend = !!state?.capabilities?.spend;
+  const grid = document.getElementById('ranking-grid');
+
+  // Grouped by seat, not by name: two MLAs can share a name (see lad-join.js).
+  const bySeat = new Map();
   filtered.forEach(row => {
-    const name = mlaSplit(row['MLA Name & Constituency'] || '');
-    if (!name) return;
-    if (!byMLA[name]) byMLA[name] = { name, dist: row['Nodal District'] || '', spent: 0, alloc: 0 };
-    byMLA[name].spent += num(row['Expenditure (Lakhs)']);
-    byMLA[name].alloc += num(row['Allocated Funds (Lakhs)']);
+    if (!bySeat.has(row.seatKey)) {
+      bySeat.set(row.seatKey, { name: row.memberName, ref: row.constituency || row.memberName, dist: row.district, spent: 0, alloc: 0, sanc: 0 });
+    }
+    const m = bySeat.get(row.seatKey);
+    m.spent += row.spent || 0;
+    m.alloc += row.allocated;
+    m.sanc += row.sanctioned;
   });
 
-  const arr = Object.values(byMLA).filter(m => m.alloc > 0);
-  arr.forEach(m => { m.pct = (m.spent / m.alloc) * 100; });
+  const arr = [...bySeat.values()].filter(m => m.alloc > 0);
+  arr.forEach(m => { m.pct = ((canSpend ? m.spent : m.sanc) / m.alloc) * 100; });
 
-  const topSpenders = [...arr].sort((a, b) => b.spent - a.spent).slice(0, 10);
+  // Without expenditure data the only honest ranking is by amount sanctioned.
+  const headTop = document.querySelector('#ranking-grid .rank-card-header--green');
+  const headLow = document.querySelector('#ranking-grid .rank-card-header--red');
+  if (headTop) headTop.textContent = canSpend ? 'Top 10: Highest Expenditure' : 'Top 10: Highest Amount Sanctioned';
+  if (headLow) headLow.textContent = canSpend ? 'Bottom 10: Lowest Utilisation' : 'Bottom 10: Lowest Sanction Rate';
+  if (grid) grid.dataset.metric = canSpend ? 'spend' : 'sanction';
+
+  const metric = m => (canSpend ? m.spent : m.sanc);
+  const topSpenders = [...arr].sort((a, b) => metric(b) - metric(a)).slice(0, 10);
   const lowUtil = [...arr].sort((a, b) => a.pct - b.pct).slice(0, 10);
 
   const renderList = (elId, items, valFn, cls) => {
     const el = document.getElementById(elId);
     if (!el) return;
     el.innerHTML = items.map((m, i) => `
-      <div class="rank-item" data-mla-name="${m.name.replace(/"/g, '&quot;')}">
+      <div class="rank-item" data-seat-ref="${String(m.ref).replace(/"/g, '&quot;')}">
         <span class="rank-num">${i + 1}</span>
         <div class="rank-info">
           <div class="rank-name">${m.name}</div>
@@ -610,28 +662,55 @@ function updateRankings() {
         </div>
         <span class="rank-val ${cls}">${valFn(m)}</span>
       </div>`).join('');
-    el.querySelectorAll('.rank-item[data-mla-name]').forEach(item => {
+    el.querySelectorAll('.rank-item[data-seat-ref]').forEach(item => {
       item.addEventListener('click', () => {
-        const nm = item.getAttribute('data-mla-name');
-        const row = allRows.find(r => mlaSplit(r['MLA Name & Constituency'] || '') === nm);
-        if (row) openMlaModal(row);
+        const rows = seatRows(activeState(), item.getAttribute('data-seat-ref'));
+        if (rows.length) openMlaModal(rows[0]);
       });
     });
   };
 
-  renderList('top-spenders', topSpenders, m => `₹${fmt(m.spent)}L`, 'rank-val--green');
+  renderList('top-spenders', topSpenders, m => `₹${fmt(metric(m))}L`, 'rank-val--green');
   renderList('low-spenders', lowUtil, m => `${m.pct.toFixed(1)}%`, 'rank-val--red');
 }
 
 // ── Chart.js (Pie + House Doughnut + Year Bar + District Bar) ─
-function renderCharts(rows) {
-  if (!rows.length) return;
+/** Show or hide a chart panel, with a reason when there is nothing to plot. */
+function setPanelAvailability(canvasId, available, reason) {
+  const panel = document.getElementById(canvasId)?.closest('.chart-panel');
+  if (!panel) return;
+  panel.hidden = !available;
+  let note = panel.querySelector('.chart-na');
+  if (!available && reason) {
+    if (!note) {
+      note = document.createElement('p');
+      note.className = 'chart-na';
+      panel.appendChild(note);
+    }
+    note.textContent = reason;
+    panel.hidden = false;
+    const wrap = panel.querySelector('.chart-canvas-wrap');
+    if (wrap) wrap.hidden = true;
+  } else if (available) {
+    note?.remove();
+    const wrap = panel.querySelector('.chart-canvas-wrap');
+    if (wrap) wrap.hidden = false;
+  }
+}
 
-  const totalSpent = rows.reduce((s, r) => s + num(r['Expenditure (Lakhs)']), 0) / 100;
-  const totalRem = rows.reduce((s, r) => s + Math.max(0, num(r['Remaining Balance (Lakhs)'])), 0) / 100;
+function renderCharts(stateData) {
+  const rows = stateData?.rows || [];
+  if (!rows.length) return;
+  const caps = stateData.capabilities;
+  const stateName = stateData.def.nameEn;
+
+  const totalSpent = rows.reduce((s, r) => s + (r.spent || 0), 0) / 100;
+  const totalRem = rows.reduce((s, r) => s + Math.max(0, r.remaining || 0), 0) / 100;
 
   pieUtilChart?.destroy();
-  const pieEl = document.getElementById('pie-util-chart');
+  setPanelAvailability('pie-util-chart', caps.spend,
+    `${stateName}'s portal publishes sanctioned amounts but not expenditure, so utilisation cannot be shown.`);
+  const pieEl = caps.spend ? document.getElementById('pie-util-chart') : null;
   if (pieEl) {
     pieUtilChart = new Chart(pieEl, {
       type: 'pie',
@@ -643,11 +722,13 @@ function renderCharts(rows) {
     });
   }
 
-  const vsAlloc = rows.filter(r => (r['House'] || '').includes('Sabha')).reduce((s, r) => s + num(r['Allocated Funds (Lakhs)']), 0) / 100;
-  const vpAlloc = rows.filter(r => (r['House'] || '').includes('Parishad')).reduce((s, r) => s + num(r['Allocated Funds (Lakhs)']), 0) / 100;
+  const vsAlloc = rows.filter(r => r.house.includes('Sabha')).reduce((s, r) => s + r.allocated, 0) / 100;
+  const vpAlloc = rows.filter(r => r.house.includes('Parishad')).reduce((s, r) => s + r.allocated, 0) / 100;
 
   pieHouseChart?.destroy();
-  const houseEl = document.getElementById('pie-house-chart');
+  setPanelAvailability('pie-house-chart', caps.houses,
+    `${stateName} has a single house, so there is no upper-house split to show.`);
+  const houseEl = caps.houses ? document.getElementById('pie-house-chart') : null;
   if (houseEl) {
     pieHouseChart = new Chart(houseEl, {
       type: 'doughnut',
@@ -659,13 +740,14 @@ function renderCharts(rows) {
     });
   }
 
-  const years = ['2023-24', '2024-25', '2025-26', '2026-27'];
+  // Years come from the data, not a hardcoded list: Rajasthan spans 13 of them.
+  const years = stateData.years;
   const allocY = [], sancY = [], spentY = [];
   years.forEach(yr => {
-    const sub = rows.filter(r => (r['Year Label'] || '').includes(yr));
-    allocY.push((sub.reduce((s, r) => s + num(r['Allocated Funds (Lakhs)']), 0) / 100).toFixed(1));
-    sancY.push((sub.reduce((s, r) => s + num(r['Sanctioned Amount (Lakhs)']), 0) / 100).toFixed(1));
-    spentY.push((sub.reduce((s, r) => s + num(r['Expenditure (Lakhs)']), 0) / 100).toFixed(1));
+    const sub = rows.filter(r => r.year === yr);
+    allocY.push((sub.reduce((s, r) => s + r.allocated, 0) / 100).toFixed(1));
+    sancY.push((sub.reduce((s, r) => s + r.sanctioned, 0) / 100).toFixed(1));
+    spentY.push((sub.reduce((s, r) => s + (r.spent || 0), 0) / 100).toFixed(1));
   });
 
   yearChart?.destroy();
@@ -678,7 +760,7 @@ function renderCharts(rows) {
         datasets: [
           { label: 'Allocated (Cr)', data: allocY, backgroundColor: '#1a4fa0' },
           { label: 'Sanctioned (Cr)', data: sancY, backgroundColor: '#d97706' },
-          { label: 'Expenditure (Cr)', data: spentY, backgroundColor: '#059669' },
+          ...(caps.spend ? [{ label: 'Expenditure (Cr)', data: spentY, backgroundColor: '#059669' }] : []),
         ],
       },
       options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } } },
@@ -687,20 +769,21 @@ function renderCharts(rows) {
 
   const distMap = {};
   rows.forEach(r => {
-    const d = (r['Nodal District'] || '').trim();
-    if (!d) return;
-    distMap[d] = (distMap[d] || 0) + num(r['Expenditure (Lakhs)']) / 100;
+    if (!r.district) return;
+    distMap[r.district] = (distMap[r.district] || 0) + (caps.spend ? (r.spent || 0) : r.sanctioned) / 100;
   });
   const top10 = Object.entries(distMap).sort((a, b) => b[1] - a[1]).slice(0, 10);
 
   districtChart?.destroy();
-  const distEl = document.getElementById('district-chart');
+  setPanelAvailability('district-chart', top10.length > 0,
+    `${stateName}'s year-wise feed is state-level and carries no district breakdown.`);
+  const distEl = top10.length ? document.getElementById('district-chart') : null;
   if (distEl) {
     districtChart = new Chart(distEl, {
       type: 'bar',
       data: {
         labels: top10.map(d => d[0]),
-        datasets: [{ label: 'Expenditure (Cr)', data: top10.map(d => d[1].toFixed(1)), backgroundColor: '#2563eb' }],
+        datasets: [{ label: caps.spend ? 'Expenditure (Cr)' : 'Sanctioned (Cr)', data: top10.map(d => d[1].toFixed(1)), backgroundColor: '#2563eb' }],
       },
       options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } },
     });
@@ -721,63 +804,143 @@ async function fetchGeo(key, url) {
 }
 
 // ── Graphify Relational Tree ────────────────────────────────
-function renderGraphifyTree(rows) {
+function renderGraphifyTree(stateData) {
   const container = document.getElementById('graphify-tree');
+  const rows = stateData?.rows || [];
   if (!container || !rows.length) return;
+  const caps = stateData.capabilities;
+  const outLabel = caps.spend ? 'Spent' : 'Sanctioned';
+  const outOf = r => (caps.spend ? (r.spent || 0) : r.sanctioned);
 
   const byHouse = {};
   rows.forEach(r => {
-    const h = r['House'] || 'Other';
-    const d = (r['Nodal District'] || 'Unknown').trim();
+    const h = r.house || 'Other';
+    const d = r.district || 'State-wide';
     if (!byHouse[h]) byHouse[h] = { alloc: 0, spent: 0, districts: {} };
-    byHouse[h].alloc += num(r['Allocated Funds (Lakhs)']) / 100;
-    byHouse[h].spent += num(r['Expenditure (Lakhs)']) / 100;
+    byHouse[h].alloc += r.allocated / 100;
+    byHouse[h].spent += outOf(r) / 100;
     if (!byHouse[h].districts[d]) byHouse[h].districts[d] = { alloc: 0, spent: 0, count: 0 };
-    byHouse[h].districts[d].alloc += num(r['Allocated Funds (Lakhs)']) / 100;
-    byHouse[h].districts[d].spent += num(r['Expenditure (Lakhs)']) / 100;
+    byHouse[h].districts[d].alloc += r.allocated / 100;
+    byHouse[h].districts[d].spent += outOf(r) / 100;
     byHouse[h].districts[d].count += 1;
   });
 
   container.innerHTML = Object.entries(byHouse).map(([house, hData]) => {
     const topDists = Object.entries(hData.districts).sort((a, b) => b[1].spent - a[1].spent).slice(0, 12);
     return `<details class="graphify-node" open>
-      <summary><span>Uttar Pradesh &rarr; ${house}</span><span>Allocated ₹${hData.alloc.toFixed(0)} Cr | Spent ₹${hData.spent.toFixed(0)} Cr</span></summary>
+      <summary><span>${stateData.def.nameEn} &rarr; ${house}</span><span>Allocated ₹${hData.alloc.toFixed(0)} Cr | ${outLabel} ₹${hData.spent.toFixed(0)} Cr</span></summary>
       <div class="graphify-children">
         ${topDists.map(([dName, dd]) => `
           <div class="graphify-leaf">
             <span>${dName} (${dd.count} records)</span>
-            <span>Allocated ₹${dd.alloc.toFixed(1)} Cr &bull; Spent ₹${dd.spent.toFixed(1)} Cr</span>
+            <span>Allocated ₹${dd.alloc.toFixed(1)} Cr &bull; ${outLabel} ₹${dd.spent.toFixed(1)} Cr</span>
           </div>`).join('')}
       </div>
     </details>`;
   }).join('');
 }
 
-// ── Rajasthan RDPRWMS Cards ─────────────────────────────────
-function renderRajData(rows) {
-  const grid = document.getElementById('raj-grid');
-  if (!grid) return;
-  if (!rows.length) {
-    grid.innerHTML = '<p class="loading-placeholder">Rajasthan data unavailable.</p>';
-    return;
-  }
+// ── State switcher ──────────────────────────────────────────
+/**
+ * Build one button per loaded state. Sections below read the active bundle, so
+ * a new state appears here automatically once it is in the STATES registry.
+ */
+function buildStateSwitcher() {
+  const host = document.getElementById('state-switcher');
+  if (!host) return;
+  host.innerHTML = [...stateBundles.values()].map(b => `
+    <button type="button" class="state-btn" data-state="${b.code}" role="tab" aria-selected="false">
+      <span class="state-btn-name">${b.def.nameEn}</span>
+      <span class="state-btn-sub">${b.totals.members} members &middot; ${b.years.length} yr</span>
+    </button>`).join('');
+  host.querySelectorAll('.state-btn').forEach(btn => {
+    btn.addEventListener('click', () => selectState(btn.getAttribute('data-state')));
+  });
+}
 
-  const schemes = {};
-  rows.forEach(r => {
-    const sc = (r['scheme_name'] || 'MLA-LAD').trim();
-    if (!schemes[sc]) schemes[sc] = { avail: 0, sanc: 0, years: new Set(), works: 0 };
-    schemes[sc].avail += num(r['available_funds_lacs']);
-    schemes[sc].sanc += num(r['financial_sanction_lacs']);
-    if (r['financial_year']) schemes[sc].years.add(r['financial_year']);
-    schemes[sc].works += parseInt(r['no_completed'] || 0, 10) || 0;
+/** Switch the whole page to a state and re-render every state-driven section. */
+function selectState(code) {
+  if (!stateBundles.has(code)) return;
+  activeStateCode = code;
+  localStorage.setItem('nt_state', code);
+  const state = activeState();
+
+  document.querySelectorAll('#state-switcher .state-btn').forEach(b => {
+    const on = b.getAttribute('data-state') === code;
+    b.classList.toggle('is-active', on);
+    b.setAttribute('aria-selected', String(on));
   });
 
-  grid.innerHTML = Object.entries(schemes).map(([sc, d]) => `
-    <div class="raj-card">
-      <div class="raj-scheme">${sc}</div>
-      <div class="raj-amount">₹${fmt(d.sanc / 100)} Cr</div>
-      <div class="raj-meta">${d.years.size} years | ${d.works.toLocaleString('en-IN')} completed works</div>
-    </div>`).join('');
+  document.querySelectorAll('[data-state-name]').forEach(el => { el.textContent = state.def.nameEn; });
+  applySectionCapabilities(state);
+  renderHeroStats(state);
+
+  populateStateFilters(state);
+  const search = document.getElementById('mla-search');
+  if (search) search.value = '';
+  page = 1;
+  filtered = [...state.rows];
+  renderTable();
+  updateRankings();
+  renderCharts(state);
+  renderGraphifyTree(state);
+
+  if (indiaMap && state.def.mapCenter) indiaMap.setView(state.def.mapCenter, state.def.mapZoom || 7);
+}
+
+/**
+ * Hide sections a state has no data for, and say why, rather than showing an
+ * empty table that looks like a bug.
+ */
+function applySectionCapabilities(state) {
+  const caps = state.capabilities;
+  const toggle = (id, enabled, reason) => {
+    const section = document.getElementById(id);
+    if (!section) return;
+    section.classList.toggle('section--unavailable', !enabled);
+    let note = section.querySelector('.section-na');
+    if (!enabled) {
+      if (!note) {
+        note = document.createElement('p');
+        note.className = 'section-na';
+        section.querySelector('.container')?.appendChild(note);
+      }
+      note.textContent = reason;
+    } else {
+      note?.remove();
+    }
+    section.querySelectorAll('.cap-body').forEach(el => { el.hidden = !enabled; });
+    const link = document.querySelector(`.nav-link[href="#${id}"]`);
+    if (link) link.hidden = !enabled;
+  };
+
+  toggle('activeness', caps.activeness,
+    `${state.def.nameEn} does not publish a NeVA-style record of assembly questions, so activeness cannot be shown yet.`);
+  toggle('profiles', caps.affidavits,
+    `No affidavit dataset is loaded for ${state.def.nameEn}.`);
+
+  // The profiles section keeps its own scope tabs; point them at this state.
+  const tab = document.querySelector(`.profile-tab[data-profile-scope="${state.def.mynetaKey}"]`);
+  if (tab && caps.affidavits) tab.click();
+}
+
+/** Hero figures computed from the active state, never hardcoded. */
+function renderHeroStats(state) {
+  const t = state.totals;
+  const cr = v => `₹${(v / 100).toLocaleString('en-IN', { maximumFractionDigits: 0 })} Cr`;
+  const set = (id, value, label) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.textContent = value;
+    const lbl = el.parentElement?.querySelector('.stat-label');
+    if (lbl && label) lbl.textContent = label;
+  };
+  set('stat-mlas', String(t.members), 'Members Tracked');
+  set('stat-alloc', cr(t.allocated), 'Total Allocated');
+  set('stat-spent', t.spent === null ? cr(t.sanctioned) : cr(t.spent),
+      t.spent === null ? 'Total Sanctioned' : 'Total Spent');
+  set('stat-works', t.records.toLocaleString('en-IN'), 'Fund Records');
+  set('stat-years', String(state.years.length), 'Financial Years');
 }
 
 // ── Bootstrap ───────────────────────────────────────────────
@@ -823,9 +986,8 @@ async function init() {
   document.getElementById('export-csv-btn')?.addEventListener('click', exportFilteredCSV);
 
   const base = import.meta.env.BASE_URL || '/';
-  const [fundRows, rajRows, upMyNeta, rajMyNeta, lsMyNeta, upMyNeta17, rajMyNeta18, lsMyNeta19, upVS, nevaRows, sansadRows, prsRows, wikiRows, socialRows] = await Promise.all([
-    fetchCSV(DATA_SOURCES.fund),
-    fetchCSV(DATA_SOURCES.raj),
+  const [bundles, upMyNeta, rajMyNeta, lsMyNeta, upMyNeta17, rajMyNeta18, lsMyNeta19, upVS, nevaRows, sansadRows, prsRows, wikiRows, socialRows] = await Promise.all([
+    Promise.all(STATES.map(st => fetchCSV(st.fundUrl).then(rows => buildStateData(st, rows)))),
     fetchCSV(`${base}data/MyNeta_UP_2022.csv`),
     fetchCSV(`${base}data/MyNeta_Rajasthan_2023.csv`),
     fetchCSV(`${base}data/MyNeta_LokSabha_2024.csv`),
@@ -839,6 +1001,9 @@ async function init() {
     fetchCSV(`${base}data/Wikipedia_Neta_Bios.csv`),
     fetchCSV(`${base}data/Neta_Social_Links.csv`),
   ]);
+  for (const b of bundles) if (b.rows.length) stateBundles.set(b.code, b);
+  if (!stateBundles.has(activeStateCode)) activeStateCode = [...stateBundles.keys()][0] || 'UP';
+
   mynetaData = { UP: upMyNeta, RAJ: rajMyNeta, LS: lsMyNeta };
   mynetaHist = { UP: upMyNeta17, RAJ: rajMyNeta18, LS: lsMyNeta19 };
   upVidhanData = upVS;
@@ -854,7 +1019,10 @@ async function init() {
   updateIndiaMap();
   setupHomeUnifiedSearch();
   initRagChatbot({
-    getData: () => ({ allRows, rajData, mynetaData, upVidhanData, nevaActiveness, sansadLsData, prsLsData, wikiBiosData }),
+    getData: () => ({
+      stateBundles,
+      mynetaData, upVidhanData, nevaActiveness, sansadLsData, prsLsData, wikiBiosData,
+    }),
     openProfileModal,
     normConst,
     num,
@@ -876,43 +1044,20 @@ async function init() {
   });
   document.getElementById('profile-search')?.addEventListener('input', debounce(renderProfiles, 200));
 
-  if (fundRows.length) {
-    allRows = fundRows;
-    filtered = [...allRows];
-    populateDistricts(allRows);
-    renderTable();
-    updateRankings();
-    renderCharts(allRows);
-    renderGraphifyTree(allRows);
-  }
+  buildStateSwitcher();
+  selectState(activeStateCode);
 
-  if (rajRows.length) {
-    rajData = rajRows;
-    renderRajData(rajRows);
-  }
-
-  const normalizedRecords = [
-    ...allRows.map(r => ({
-      state: 'Uttar Pradesh',
-      year: r['Year Label'] || r['Financial Year'] || '',
-      house: r['House'] || '',
-      district: r['Nodal District'] || '',
-      allocated: num(r['Allocated Funds (Lakhs)']),
-      sanctioned: num(r['Sanctioned Amount (Lakhs)']),
-      spent: num(r['Expenditure (Lakhs)']),
-      remaining: num(r['Remaining Balance (Lakhs)']),
-    })),
-    ...rajData.map(r => ({
-      state: 'Rajasthan',
-      year: r['financial_year'] || '',
-      house: r['scheme_name'] || 'MLA-LAD',
-      district: r['district_filter'] || r['constituency'] || '',
-      allocated: num(r['available_funds_lacs']),
-      sanctioned: num(r['financial_sanction_lacs']),
-      spent: num(r['financial_sanction_lacs']),
-      remaining: num(r['remaining_amount_lacs']),
-    })),
-  ];
+  // One normalised feed for the BI studio, every state included.
+  const normalizedRecords = [...stateBundles.values()].flatMap(b => b.rows.map(r => ({
+    state: b.def.nameEn,
+    year: r.year,
+    house: r.house,
+    district: r.district || 'State-wide',
+    allocated: r.allocated,
+    sanctioned: r.sanctioned,
+    spent: r.spent === null ? 0 : r.spent,
+    remaining: r.remaining === null ? 0 : r.remaining,
+  })));
   mountExplorer(document.getElementById('bi-explorer-root'), normalizedRecords, nevaActiveness);
 
   document.querySelectorAll('.map-btn[data-mla-view]').forEach(btn => {
@@ -965,13 +1110,7 @@ function renderUnifiedCard(constKey) {
   const vs = activeProfileScope === 'UP' ? upVidhanData.find(u => norm(u.ac_name_en) === target) : null;
   const mn = (mynetaData[activeProfileScope] || []).find(m => norm(m['Constituency']) === target);
   const neva = activeProfileScope === 'UP' ? findNevaMatch(constKey, vs, mn) : null;
-  const ladRows = activeProfileScope === 'UP'
-    ? allRows.filter(r => {
-        const txt = (r['MLA Name & Constituency'] || '').toLowerCase();
-        return (vs && vs.ac_name_hi && txt.includes(vs.ac_name_hi.toLowerCase()))
-          || (vs && vs.mla_name_hi && txt.includes(vs.mla_name_hi.replace(/^श्री\s+|^श्रीमती\s+|^डॉ\.\s+/, '').trim().toLowerCase()));
-      })
-    : [];
+  const ladRows = activeProfileScope === 'UP' ? ladRowsForAc(vs?.ac_name_en || constKey) : [];
 
   const totAlloc = ladRows.reduce((s, r) => s + num(r['Allocated Funds (Lakhs)']), 0);
   const totSpent = ladRows.reduce((s, r) => s + num(r['Expenditure (Lakhs)']), 0);
@@ -1073,13 +1212,7 @@ function openProfileModal(constKey, scope) {
   const prs = scope === 'LS' ? prsLsData.find(p => norm(p['Constituency']) === target) : null;
   const wiki = wikiBiosData.find(w => w.scope === scope && norm(w.constituency) === target) || null;
   const social = socialLinksData.find(s => s.scope === scope && norm(s.constituency) === target) || null;
-  const ladRows = scope === 'UP'
-    ? allRows.filter(r => {
-        const txt = (r['MLA Name & Constituency'] || '').toLowerCase();
-        return (vs && vs.ac_name_hi && txt.includes(vs.ac_name_hi.toLowerCase()))
-          || (vs && vs.mla_name_hi && txt.includes(vs.mla_name_hi.replace(/^श्री\s+|^श्रीमती\s+|^डॉ\.\s+/, '').trim().toLowerCase()));
-      })
-    : [];
+  const ladRows = scope === 'UP' ? ladRowsForAc(vs?.ac_name_en || constKey) : [];
 
   renderWholesomeModal({
     titleText: constKey,
@@ -1269,10 +1402,7 @@ function renderActivenessSection() {
           if (!m) return;
           const vs = upVidhanData.find(u => (u.ac_name_hi || '').trim() === (m.constituency_hi || '').trim());
           const mn = (mynetaData.UP || []).find(x => (x['Candidate'] || '').toLowerCase().trim() === (m.name_en || '').toLowerCase().trim());
-          const ladRows = allRows.filter(r => {
-            const txt = (r['MLA Name & Constituency'] || '').toLowerCase();
-            return m.constituency_hi && txt.includes(m.constituency_hi.toLowerCase());
-          });
+          const ladRows = ladRowsForAc(vs?.ac_name_en);
           renderWholesomeModal({
             titleText: m.name_en,
             vs,
@@ -1289,20 +1419,6 @@ function renderActivenessSection() {
 }
 
 // ── Homepage India Constituency Map (Lok Sabha & Vidhan Sabha) ─
-const CONST_ALIASES = {
-  gauhati: 'guwahati',
-  pondicherry: 'puducherry',
-  andamanandnicobar: 'andamanandnicobarislands',
-};
-function normConst(s) {
-  const k = (s || '')
-    .toLowerCase()
-    .replace(/^\d+[-\s]*/, '')
-    .replace(/\s*\(sc\)|\s*\(st\)|\s*\(ex [^)]+\)/g, '')
-    .replace(/&/g, 'and')
-    .replace(/[^a-z0-9]/g, '');
-  return CONST_ALIASES[k] || k;
-}
 
 function initIndiaMap() {
   const el = document.getElementById('india-constituency-map');
@@ -1631,16 +1747,6 @@ function renderTwoRepsCard(acName, scope, pcName, stateName) {
   document.getElementById('open-tworep-mla')?.addEventListener('click', () => openProfileModal(vs?.ac_name_en || mnAc?.['Constituency'] || acName, scope));
 }
 
-const ISSUE_TOPICS = [
-  { id: 'roads', label: 'Roads & Bridges', keys: ['सड़क', 'मार्ग', 'पुल', 'लोक निर्माण', 'राजमार्ग', 'सेतु', 'road', 'bridge'] },
-  { id: 'health', label: 'Healthcare & Hospitals', keys: ['चिकित्सा', 'स्वास्थ्य', 'अस्पताल', 'डाक्टर', 'डॉक्टर', 'रोग', 'आयुष्मान', 'medical', 'health'] },
-  { id: 'edu', label: 'Education & Schools', keys: ['शिक्षा', 'विद्यालय', 'स्कूल', 'कॉलेज', 'शिक्षक', 'विश्वविद्यालय', 'छात्र', 'school', 'education'] },
-  { id: 'agri', label: 'Farmers & Irrigation', keys: ['कृषि', 'किसान', 'सिंचाई', 'गन्ना', 'नहर', 'खाद', 'फसल', 'धान', 'गेहूं', 'farmer'] },
-  { id: 'power', label: 'Electricity & Energy', keys: ['ऊर्जा', 'बिजली', 'विद्युत', 'ट्रांसफार्मर', 'पॉवर', 'power', 'electric'] },
-  { id: 'water', label: 'Water & Sanitation', keys: ['जल', 'पेयजल', 'नल', 'सीवर', 'स्वच्छ', 'बाढ़', 'water'] },
-  { id: 'law', label: 'Law, Police & Land', keys: ['पुलिस', 'गृह', 'अपराध', 'राजस्व', 'भूमि', 'थाना', 'कानून', 'police'] },
-  { id: 'welfare', label: 'Jobs, Housing & Welfare', keys: ['रोजगार', 'आवास', 'पेंशन', 'श्रम', 'महिला', 'युवा', 'राशन', 'कल्याण'] },
-];
 
 function setupIssueHeatmap() {
   const btn = document.getElementById('load-heatmap-btn');
@@ -1654,11 +1760,11 @@ function setupIssueHeatmap() {
     const qs = await loadNevaQuestions();
     const buckets = ISSUE_TOPICS.map(t => ({ ...t, rows: [], mlaCounts: {} }));
     for (const q of qs) {
-      const hay = `${q.subject || ''} ${q.ministry || ''}`.toLowerCase();
+      const hay = `${q.subject || ''} ${q.minister || ''}`.toLowerCase();
       for (const b of buckets) {
         if (b.keys.some(k => hay.includes(k))) {
           b.rows.push(q);
-          const mKey = `${q.mla_name_hi || ''} (${q.constituency_hi || ''})`;
+          const mKey = `${q.name_en || ''} (${q.constituency_hi || ''})`;
           b.mlaCounts[mKey] = (b.mlaCounts[mKey] || 0) + 1;
         }
       }
@@ -1685,7 +1791,7 @@ function setupIssueHeatmap() {
         detail.innerHTML = `
           <div><strong>${b.label}</strong> &middot; Top MLAs raising this issue: ${topMlas.map(([m, c]) => `${m} (<strong>${c}</strong>)`).join(', ')}</div>
           <div class="table-wrap"><table class="data-table"><thead><tr><th>MLA (Constituency)</th><th>Ministry</th><th>Subject</th><th>Date</th></tr></thead><tbody>
-            ${samples.map(s => `<tr><td>${s.mla_name_hi || ''} (${s.constituency_hi || ''})</td><td>${s.ministry || '—'}</td><td>${s.subject || ''}</td><td>${s.date || ''}</td></tr>`).join('')}
+            ${samples.map(s => `<tr><td>${s.name_en || ''} (${s.constituency_hi || ''})</td><td>${s.minister || '—'}</td><td>${s.subject || ''}</td><td>${s.date || ''}</td></tr>`).join('')}
           </tbody></table></div>
         `;
         detail.hidden = false;

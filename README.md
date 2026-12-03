@@ -11,6 +11,19 @@ Scrapers, datasets, and official portal documents for **Uttar Pradesh (UP) MLA-L
 - **`Portal_Documents/Guidelines/`** — Official UP MLA-LADS Guidelines, Hindi/English FAQs, and Hindi Pocket Book PDFs.
 - **`DPR_Atul_Pradhan_9to10Lakh/`** — 54 DPR PDFs + summary for MLA #44 Atul Pradhan (works costing 9–10 Lakhs).
 
+## Web portal (`neta-tracker/`)
+
+A Vite static site rendering the datasets above. It is organised around a
+**state registry**: each state declares an adapter that converts its source rows
+into one canonical shape, plus capability flags saying which datasets it has.
+Every section renders the selected state, so adding a state is a CSV plus a
+registry entry — see [`neta-tracker/ADDING_A_STATE.md`](neta-tracker/ADDING_A_STATE.md).
+
+```
+npm install && npm run dev      # local preview
+npm run check:states            # validate adapters, seat keys and totals
+```
+
 ## Scripts
 
 - `scrape_up_yearwise_fund.py` — Scrapes year-wise MLA/MLC fund & physical progress data from `mlaladsup.in`.
@@ -18,3 +31,5 @@ Scrapers, datasets, and official portal documents for **Uttar Pradesh (UP) MLA-L
 - `download_dpr_v3.py` — Bulk DPR PDF downloader (`getDPRDetails` API, resumes from cache, URL-encodes Hindi paths).
 - `download_atul_dpr.py` — Targeted DPR PDF downloader for MLA #44 Atul Pradhan (9–10 Lakh works).
 - `scrape_rajasthan.py` — Scrapes Rajasthan RDPRWMS scheme/year-wise data.
+- `scrape_wikipedia.py` — Fetches legislator biographies, rejecting articles that contradict the seat.
+- `verify_wikipedia_bios.py` — Prunes already-scraped biographies that are about the wrong person.
