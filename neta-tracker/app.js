@@ -23,6 +23,8 @@ let lang = localStorage.getItem('nt_lang') || 'en';
 let stateBundles = new Map();   // code -> StateData
 let activeStateCode = localStorage.getItem('nt_state') || 'UP';
 let filtered = [];
+let sortKey = null;
+let sortDir = 'desc';
 let page = 1;
 const PAGE_SIZE = 50;
 
@@ -165,6 +167,39 @@ function applyFilters() {
   updateRankings();
 }
 
+/** Sort by the active column. Rows with no value always sink to the bottom,
+ *  in both directions, so "—" never reads as the smallest number. */
+function sortRows(rows) {
+  if (!sortKey) return rows;
+  const dir = sortDir === 'asc' ? 1 : -1;
+  return [...rows].sort((a, b) => {
+    const x = a[sortKey];
+    const y = b[sortKey];
+    const xMissing = x === null || x === undefined || x === '';
+    const yMissing = y === null || y === undefined || y === '';
+    if (xMissing && yMissing) return 0;
+    if (xMissing) return 1;
+    if (yMissing) return -1;
+    if (typeof x === 'number' && typeof y === 'number') return (x - y) * dir;
+    return String(x).localeCompare(String(y), undefined, { numeric: true }) * dir;
+  });
+}
+
+function setupSorting() {
+  document.querySelectorAll('#mla-table thead th[data-sort]').forEach(th => {
+    th.addEventListener('click', () => {
+      const key = th.getAttribute('data-sort');
+      if (sortKey === key) sortDir = sortDir === 'asc' ? 'desc' : 'asc';
+      else { sortKey = key; sortDir = key === 'memberName' || key === 'year' || key === 'district' ? 'asc' : 'desc'; }
+      page = 1;
+      renderTable();
+    });
+    th.addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); th.click(); }
+    });
+  });
+}
+
 function renderTable() {
   const tbody = document.getElementById('mla-tbody');
   const meta = document.getElementById('table-meta');
@@ -178,7 +213,7 @@ function renderTable() {
   }
 
   const start = (page - 1) * PAGE_SIZE;
-  const slice = filtered.slice(start, start + PAGE_SIZE);
+  const slice = sortRows(filtered).slice(start, start + PAGE_SIZE);
 
   const canSpend = activeState()?.capabilities?.spend;
 
@@ -197,27 +232,41 @@ function renderTable() {
         </div>`;
     }
 
+    const where = row.constituency || row.district;
     return `<tr data-row-idx="${start + idx}">
-      <td>
-        <div class="mla-name">${row.memberName}</div>
-        <div class="mla-area">${row.constituency || row.district}</div>
+      <td data-label="MLA / Constituency">
+        <button type="button" class="row-open" data-row-idx="${start + idx}">
+          <span class="mla-name">${row.memberName}</span>
+          <span class="mla-area">${where}</span>
+          <span class="sr-only">— open full profile and fund history</span>
+        </button>
       </td>
-      <td><span class="house-badge ${isVS ? 'house-badge--vs' : 'house-badge--vp'}">${row.house}</span></td>
-      <td>${row.year}</td>
-      <td>${row.district || '—'}</td>
-      <td class="num">₹${fmt(row.allocated)}</td>
-      <td class="num">₹${fmt(row.sanctioned)}</td>
-      <td class="num">${spentCell}</td>
-      <td class="num">${remCell}</td>
-      <td class="num">${utilCell}</td>
+      <td data-label="House"><span class="house-badge ${isVS ? 'house-badge--vs' : 'house-badge--vp'}">${row.house}</span></td>
+      <td data-label="Year">${row.year}</td>
+      <td data-label="District">${row.district || '—'}</td>
+      <td class="num" data-label="Allocated (L)">₹${fmt(row.allocated)}</td>
+      <td class="num" data-label="Sanctioned (L)">₹${fmt(row.sanctioned)}</td>
+      <td class="num" data-label="Spent (L)">${spentCell}</td>
+      <td class="num" data-label="Remaining (L)">${remCell}</td>
+      <td class="num" data-label="Utilisation">${utilCell}</td>
     </tr>`;
   }).join('');
 
+  document.querySelectorAll('#mla-table thead th[data-sort]').forEach(th => {
+    const key = th.getAttribute('data-sort');
+    th.setAttribute('aria-sort', sortKey === key ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none');
+    th.classList.toggle('is-sorted', sortKey === key);
+    th.dataset.dir = sortKey === key ? sortDir : '';
+  });
+
+  const sorted = sortRows(filtered);
+  const openByIdx = idx => { const row = sorted[Number(idx)]; if (row) openMlaModal(row); };
+  tbody.querySelectorAll('.row-open').forEach(btn => {
+    btn.addEventListener('click', e => { e.stopPropagation(); openByIdx(btn.getAttribute('data-row-idx')); });
+  });
+  // Whole-row click stays as a pointer convenience on top of the real button.
   tbody.querySelectorAll('tr[data-row-idx]').forEach(tr => {
-    tr.addEventListener('click', () => {
-      const row = filtered[Number(tr.getAttribute('data-row-idx'))];
-      if (row) openMlaModal(row);
-    });
+    tr.addEventListener('click', () => openByIdx(tr.getAttribute('data-row-idx')));
   });
 
   if (meta) {
@@ -493,6 +542,7 @@ function renderWholesomeModal({ titleText, vs, myneta, mynetaPrev, neva, sansad,
     </div>
   `;
   modal.hidden = false;
+  activateModal();
 
   // Tab switching
   body.querySelectorAll('.modal-tab').forEach(btn => {
@@ -596,12 +646,47 @@ function openMlaModal(row) {
   });
 }
 
+// Element that had focus when the dialog opened, so it can be given back.
+let modalOpener = null;
+
+function focusableIn(root) {
+  return [...root.querySelectorAll('a[href], button:not([disabled]), input, select, textarea, [tabindex]:not([tabindex="-1"])')]
+    .filter(el => el.offsetParent !== null);
+}
+
+function closeModal() {
+  const modal = document.getElementById('mla-modal');
+  if (!modal || modal.hidden) return;
+  modal.hidden = true;
+  modalOpener?.focus();
+  modalOpener = null;
+}
+
+/** Called once the dialog's content is in the DOM. */
+function activateModal() {
+  const modal = document.getElementById('mla-modal');
+  if (!modal) return;
+  modalOpener = document.activeElement;
+  (document.getElementById('modal-close') || modal).focus();
+}
+
 function setupModal() {
   const modal = document.getElementById('mla-modal');
-  const close = () => { if (modal) modal.hidden = true; };
-  document.getElementById('modal-close')?.addEventListener('click', close);
-  document.getElementById('modal-backdrop')?.addEventListener('click', close);
-  document.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+  document.getElementById('modal-close')?.addEventListener('click', closeModal);
+  document.getElementById('modal-backdrop')?.addEventListener('click', closeModal);
+
+  document.addEventListener('keydown', e => {
+    if (!modal || modal.hidden) return;
+    if (e.key === 'Escape') { closeModal(); return; }
+    // Keep Tab inside the dialog while it is open.
+    if (e.key !== 'Tab') return;
+    const items = focusableIn(modal);
+    if (!items.length) return;
+    const first = items[0];
+    const last = items[items.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  });
 }
 
 // ── Export Filtered CSV ─────────────────────────────────────
@@ -654,14 +739,14 @@ function updateRankings() {
     const el = document.getElementById(elId);
     if (!el) return;
     el.innerHTML = items.map((m, i) => `
-      <div class="rank-item" data-seat-ref="${String(m.ref).replace(/"/g, '&quot;')}">
+      <button type="button" class="rank-item" data-seat-ref="${String(m.ref).replace(/"/g, '&quot;')}">
         <span class="rank-num">${i + 1}</span>
-        <div class="rank-info">
-          <div class="rank-name">${m.name}</div>
-          <div class="rank-sub">${m.dist}</div>
-        </div>
+        <span class="rank-info">
+          <span class="rank-name">${m.name}</span>
+          <span class="rank-sub">${m.dist}</span>
+        </span>
         <span class="rank-val ${cls}">${valFn(m)}</span>
-      </div>`).join('');
+      </button>`).join('');
     el.querySelectorAll('.rank-item[data-seat-ref]').forEach(item => {
       item.addEventListener('click', () => {
         const rows = seatRows(activeState(), item.getAttribute('data-seat-ref'));
@@ -960,6 +1045,7 @@ async function init() {
 
   applyLanguage(lang);
   setupModal();
+  setupSorting();
   initIndiaMap();
 
   document.querySelectorAll('.map-btn[data-india-mode]').forEach(btn => {

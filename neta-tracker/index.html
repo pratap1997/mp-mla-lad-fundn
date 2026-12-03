@@ -12,6 +12,7 @@
 </head>
 <body>
   <div id="app">
+    <a href="#main" class="skip-link">Skip to main content</a>
     <header class="nav">
       <div class="container nav-inner">
         <a href="#overview" class="logo">
@@ -35,7 +36,7 @@
               <svg class="theme-icon--moon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
             </span>
           </button>
-          <a href="https://github.com/pratap1997/mp-mla-lad-fundn" target="_blank" rel="noopener noreferrer" class="nav-link nav-link--github">
+          <a href="https://github.com/pratap1997/mp-mla-lad-fundn" target="_blank" rel="noopener noreferrer" class="nav-link nav-link--github" aria-label="View this project on GitHub">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.531 1.032 1.531 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z"/></svg>
             GitHub
           </a>
@@ -43,7 +44,7 @@
       </div>
     </header>
 
-    <main>
+    <main id="main" tabindex="-1">
       <section class="hero" id="overview">
         <div class="container">
           <h1 class="hero-title">
@@ -107,7 +108,8 @@
           <div class="filter-bar">
             <div class="home-search-wrap">
               <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
-              <input type="text" id="home-neta-search" class="search-input" placeholder="Search MP / MLA name, Lok Sabha seat, or Vidhan Sabha constituency..." autocomplete="off" />
+              <label for="home-neta-search" class="sr-only">Search for an MP, MLA, Lok Sabha seat or Vidhan Sabha constituency</label>
+              <input type="text" id="home-neta-search" class="search-input" placeholder="Search MP / MLA name, Lok Sabha seat, or Vidhan Sabha constituency..." autocomplete="off" role="combobox" aria-expanded="false" aria-controls="home-search-results" />
               <div id="home-search-results" class="home-search-results" hidden></div>
             </div>
           </div>
@@ -143,6 +145,7 @@
           <div class="filter-bar">
             <div class="search-wrap">
               <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+              <label for="mla-search" class="sr-only">Search the fund table by MLA, constituency or district</label>
               <input type="text" id="mla-search" class="search-input" placeholder="Search MLA, constituency, or district..." data-i18n-placeholder="searchPlaceholder" />
             </div>
             <select id="district-filter" class="filter-select" aria-label="Filter by district">
@@ -168,15 +171,15 @@
               <table class="data-table" id="mla-table">
                 <thead>
                   <tr>
-                    <th data-i18n="thMla">MLA / Constituency</th>
-                    <th data-i18n="thHouse">House</th>
-                    <th data-i18n="thYear">Year</th>
-                    <th data-i18n="thDistrict">District</th>
-                    <th class="num" data-i18n="thAlloc">Allocated (L)</th>
-                    <th class="num" data-i18n="thSanc">Sanctioned (L)</th>
-                    <th class="num" data-i18n="thSpent">Spent (L)</th>
-                    <th class="num" data-i18n="thRem">Remaining (L)</th>
-                    <th class="num" data-i18n="thUtil">Utilisation</th>
+                    <th scope="col" data-sort="memberName" tabindex="0" aria-sort="none" data-i18n="thMla">MLA / Constituency</th>
+                    <th scope="col" data-sort="house" tabindex="0" aria-sort="none" data-i18n="thHouse">House</th>
+                    <th scope="col" data-sort="year" tabindex="0" aria-sort="none" data-i18n="thYear">Year</th>
+                    <th scope="col" data-sort="district" tabindex="0" aria-sort="none" data-i18n="thDistrict">District</th>
+                    <th scope="col" class="num" data-sort="allocated" tabindex="0" aria-sort="none" data-i18n="thAlloc">Allocated (L)</th>
+                    <th scope="col" class="num" data-sort="sanctioned" tabindex="0" aria-sort="none" data-i18n="thSanc">Sanctioned (L)</th>
+                    <th scope="col" class="num" data-sort="spent" tabindex="0" aria-sort="none" data-i18n="thSpent">Spent (L)</th>
+                    <th scope="col" class="num" data-sort="remaining" tabindex="0" aria-sort="none" data-i18n="thRem">Remaining (L)</th>
+                    <th scope="col" class="num" data-i18n="thUtil">Utilisation</th>
                   </tr>
                 </thead>
                 <tbody id="mla-tbody">
@@ -306,6 +309,7 @@
             </select>
             <div class="search-wrap">
               <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+              <label for="profile-search" class="sr-only">Search profiles by candidate, constituency or party</label>
               <input type="text" id="profile-search" class="search-input" placeholder="Search candidate, constituency, or party..." />
             </div>
           </div>
@@ -406,13 +410,13 @@
     <div class="modal-dialog">
       <div class="modal-head">
         <h3 id="modal-title">MLA Details</h3>
-        <button type="button" id="modal-close" class="modal-close" aria-label="Close">&times;</button>
+        <button type="button" id="modal-close" class="modal-close" aria-label="Close profile">&times;</button>
       </div>
       <div id="modal-body" class="modal-body"></div>
     </div>
   </div>
 
-  <button type="button" id="rag-fab" class="rag-fab" aria-expanded="false" aria-controls="rag-drawer">
+  <button type="button" id="rag-fab" class="rag-fab" aria-expanded="false" aria-controls="rag-drawer" aria-label="Ask the civic data assistant">
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
     <span>Ask Civic Data</span>
   </button>
