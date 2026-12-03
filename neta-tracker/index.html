@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Neta Tracker: Open MLA &amp; MP LAD Fund Portal</title>
-  <meta name="description" content="Track how MLAs and MPs spend public Local Area Development funds across Uttar Pradesh and Rajasthan. Open-source, bilingual civic data portal." />
+  <meta name="description" content="Track India's MLAs and MPs: Local Area Development fund spending where it is published, plus affidavits and assembly activeness for every state. Open-source, bilingual civic data portal." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Devanagari:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
@@ -51,7 +51,7 @@
             <span data-i18n="heroTitleTop">Where Did Your MLA</span><br />
             <span data-i18n="heroTitleAccent">Spend Public Funds?</span>
           </h1>
-          <p class="hero-subtitle" data-i18n="heroSubtitle">Public MLA and MP fund records from official Indian government portals.</p>
+          <p class="hero-subtitle" data-i18n="heroSubtitle">Sitting MLAs in every state &mdash; fund records where governments publish them, affidavits and assembly activeness everywhere else.</p>
           <div class="hero-actions">
             <a href="#india-explorer" class="btn btn-primary">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
@@ -295,11 +295,10 @@
           <div class="section-header map-header">
             <div>
               <h2 class="section-title" data-i18n="secProfilesTitle">MP &amp; MLA Profiles (MyNeta)</h2>
-              <p class="section-desc" data-i18n="secProfilesDesc">Party, declared assets, criminal cases, education, and affidavit links for UP MLAs, Rajasthan MLAs, and 2024 Lok Sabha MPs</p>
+              <p class="section-desc">Party, declared assets, criminal cases, education and affidavit links &mdash; sitting MLAs in every state, from MyNeta/ADR, plus 2024 Lok Sabha MPs</p>
             </div>
             <div class="map-controls" role="group" aria-label="Select legislature">
-              <button type="button" class="map-btn profile-tab is-active" data-profile-scope="UP">UP MLAs</button>
-              <button type="button" class="map-btn profile-tab" data-profile-scope="RAJ">Rajasthan MLAs</button>
+              <button type="button" class="map-btn profile-tab is-active" data-profile-scope="STATE"><span data-state-name>Uttar Pradesh</span> MLAs</button>
               <button type="button" class="map-btn profile-tab" data-profile-scope="LS">Lok Sabha MPs</button>
             </div>
           </div>
@@ -340,13 +339,13 @@
       <section class="section" id="activeness">
         <div class="container">
           <div class="section-header">
-            <h2 class="section-title" data-i18n="secActivenessTitle">Legislative Activeness &amp; Questions (UP NeVA)</h2>
-            <p class="section-desc" data-i18n="secActivenessDesc">Assembly questions asked (Starred, Unstarred, Short Notice), year-wise trends (2022 to 2026), and top active MLAs from upvs.neva.gov.in</p>
+            <h2 class="section-title"><span data-state-name>Uttar Pradesh</span> &mdash; Legislative Activeness &amp; Questions (NeVA)</h2>
+            <p class="section-desc">Assembly questions asked (Starred, Unstarred, Short Notice), year-wise trends and the most active members, from the state's own NeVA portal</p>
           </div>
           <div class="kpi-chips cap-body" id="activeness-kpis" style="margin-bottom:1.25rem"></div>
           <div class="charts-grid cap-body">
             <div class="chart-panel">
-              <h3 class="chart-heading">Year-wise Questions Asked (18th Assembly)</h3>
+              <h3 class="chart-heading">Year-wise Questions Asked</h3>
               <div class="chart-canvas-wrap"><canvas id="neva-year-chart" aria-label="Year-wise questions asked in 18th UP Assembly"></canvas></div>
             </div>
             <div class="chart-panel">
@@ -354,7 +353,7 @@
               <div class="chart-canvas-wrap"><canvas id="neva-type-chart" aria-label="Question type breakdown doughnut chart"></canvas></div>
             </div>
             <div class="chart-panel chart-panel--wide">
-              <h3 class="chart-heading">Top 15 Most Active MLAs: Questions Asked (click any bar for profile)</h3>
+              <h3 class="chart-heading">Top 15 Most Active Members: Questions Asked</h3>
               <div class="chart-canvas-wrap chart-canvas-wrap--tall"><canvas id="neva-top-chart" aria-label="Top 15 most active MLAs by questions asked"></canvas></div>
             </div>
           </div>
@@ -362,7 +361,7 @@
           <div class="issue-heatmap-panel cap-body" id="issue-heatmap">
             <div class="issue-heatmap-head">
               <div>
-                <h3 class="chart-heading">Citizen Issue Heatmap (10,004 Assembly Questions)</h3>
+                <h3 class="chart-heading">Citizen Issue Heatmap (UP Assembly Questions)</h3>
                 <p class="section-desc">Click any citizen topic to see top MLAs raising it and sample Assembly questions</p>
               </div>
               <button type="button" id="load-heatmap-btn" class="map-btn">Load Issue Heatmap</button>

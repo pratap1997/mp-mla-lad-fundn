@@ -36,6 +36,7 @@ import io
 import json
 import os
 import re
+import shutil
 import ssl
 import sys
 import threading
@@ -48,6 +49,8 @@ sys.stdout.reconfigure(encoding='utf-8', line_buffering=True)
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 OUT_DIR = os.path.join(ROOT, 'NeVA_States')
+COMBINED = os.path.join(ROOT, 'NeVA_AllStates_Members.csv')
+PUBLIC_DATA = os.path.join(ROOT, 'neta-tracker', 'public', 'data')
 UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)'
 
 # Houses listed as "Digital House" (live) in the neva.gov.in directory.
@@ -411,6 +414,32 @@ def scrape_house(house, want_questions, insecure, workers):
     return rows, q_rows
 
 
+def combine_houses():
+    """Merge every per-house members file into one export for the tracker.
+
+    Rebuilt on every run from whatever is on disk, so adding a house to the
+    tracker needs no code change — just a scrape.
+    """
+    if not os.path.isdir(OUT_DIR):
+        return 0
+    rows = []
+    for name in sorted(os.listdir(OUT_DIR)):
+        if not name.endswith('_NeVA_Members.csv'):
+            continue
+        with io.open(os.path.join(OUT_DIR, name), encoding='utf-8-sig', newline='') as fh:
+            rows.extend(csv.DictReader(fh))
+    if not rows:
+        return 0
+    rows.sort(key=lambda r: (r.get('state', ''), r.get('constituency', '')))
+    write_csv(COMBINED, rows, MEMBER_FIELDS)
+    if os.path.isdir(PUBLIC_DATA):
+        shutil.copyfile(COMBINED, os.path.join(PUBLIC_DATA, os.path.basename(COMBINED)))
+        print(f'    copied into {os.path.relpath(PUBLIC_DATA, ROOT)}')
+    houses = {r.get('house_code') for r in rows}
+    print(f'    {len(rows):,} members across {len(houses)} houses')
+    return len(rows)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('houses', nargs='*', help='house codes, or ALL')
@@ -439,6 +468,9 @@ def main():
     print('\nSummary')
     for code, n, q in totals:
         print(f'  {code:<5} {n:>4} members · {q:>6} questions')
+
+    print('\nCombined export')
+    combine_houses()
     return 0
 
 

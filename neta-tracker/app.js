@@ -20,8 +20,15 @@ let lang = localStorage.getItem('nt_lang') || 'en';
 // Fund data is held per state as a StateData bundle (see state-data.js).
 // Sections read the ACTIVE bundle, never a state-specific array, so adding a
 // state is a registry entry plus a CSV — not a change to any section.
-let stateBundles = new Map();   // code -> StateData
-let activeStateCode = localStorage.getItem('nt_state') || 'UP';
+let stateBundles = new Map();   // code -> StateData (fund data only)
+// Every state the portal knows anything about, keyed by English name. A state
+// qualifies on fund data, MyNeta affidavits or NeVA activeness — most have no
+// fund portal at all (see STATE_PORTAL_SURVEY.md), and saying so beats
+// leaving them out.
+let stateIndex = new Map();     // nameEn -> { nameEn, bundle, myneta[], neva[] }
+let activeStateName = localStorage.getItem('nt_state_name') || 'Uttar Pradesh';
+let mynetaAllStates = [];
+let nevaAllStates = [];
 let filtered = [];
 let sortKey = null;
 let sortDir = 'desc';
@@ -47,7 +54,7 @@ let wikiBiosData = [];
 let socialLinksData = [];
 let nevaQuestions = null;
 let nevaQuestionsPromise = null;
-let activeProfileScope = 'UP';
+let activeProfileScope = 'STATE';   // 'STATE' = the selected state, 'LS' = Lok Sabha
 let modalQChart = null;
 let modalFundChart = null;
 let nevaYearChart = null;
@@ -79,8 +86,31 @@ function ladRowsForAc(acName, stateCode = 'UP') {
   return seatRows(stateBundles.get(stateCode), acName);
 }
 
+/** Everything known about the selected state. */
+function activeEntry() {
+  return stateIndex.get(activeStateName) || null;
+}
+
+/** Fund bundle for the selected state, or null when it publishes none. */
 function activeState() {
-  return stateBundles.get(activeStateCode) || null;
+  return activeEntry()?.bundle || null;
+}
+
+function buildStateIndex() {
+  const idx = new Map();
+  const ensure = name => {
+    const key = (name || '').trim();
+    if (!key) return null;
+    if (!idx.has(key)) idx.set(key, { nameEn: key, bundle: null, myneta: [], neva: [] });
+    return idx.get(key);
+  };
+  for (const b of stateBundles.values()) {
+    const e = ensure(b.def.nameEn);
+    if (e) e.bundle = b;
+  }
+  for (const r of mynetaAllStates) ensure(r['State'])?.myneta.push(r);
+  for (const r of nevaAllStates) ensure(r['state'])?.neva.push(r);
+  return idx;
 }
 
 /** Fund rows for the active state, or [] before load finishes. */
@@ -426,7 +456,9 @@ function renderWholesomeModal({ titleText, vs, myneta, mynetaPrev, neva, sansad,
     <div class="modal-snapshot">
       <div class="modal-snap-cell">
         <span class="modal-snap-val">${ladRows?.length ? `₹${fmt(spendKnown ? totSpent : totAlloc)}L` : (sansad?.terms ? `${sansad.terms} Term(s)` : '—')}</span>
-        <span class="modal-snap-lbl">${ladRows?.length ? (spendKnown ? `LAD Spent (${utilPct})` : 'LAD Allocated') : 'Lok Sabha Terms'}</span>
+        <span class="modal-snap-lbl">${ladRows?.length
+          ? (spendKnown ? `LAD Spent (${utilPct})` : 'LAD Allocated')
+          : (sansad ? 'Lok Sabha Terms' : 'LAD Fund Data Not Published')}</span>
       </div>
       <div class="modal-snap-cell">
         <span class="modal-snap-val">${neva ? `${qTotal} Q / ${nTotal} N` : (prs ? `${prs['Questions Asked'] || 0} Q / ${prs['Debates'] || 0} D` : '—')}</span>
@@ -703,7 +735,7 @@ function exportFilteredCSV() {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `neta-tracker-${activeStateCode.toLowerCase()}-filtered.csv`;
+  a.download = `neta-tracker-${activeStateName.toLowerCase().replace(/\s+/g, '-')}-filtered.csv`;
   a.click();
   URL.revokeObjectURL(url);
 }
@@ -949,45 +981,69 @@ function renderGraphifyTree(stateData) {
 function buildStateSwitcher() {
   const host = document.getElementById('state-switcher');
   if (!host) return;
-  host.innerHTML = [...stateBundles.values()].map(b => `
-    <button type="button" class="state-btn" data-state="${b.code}" role="tab" aria-selected="false">
-      <span class="state-btn-name">${b.def.nameEn}</span>
-      <span class="state-btn-sub">${b.totals.members} members &middot; ${b.years.length} yr</span>
-    </button>`).join('');
+
+  // States with fund data first — they have the most to show — then the rest
+  // alphabetically.
+  const entries = [...stateIndex.values()].sort((a, b) => {
+    if (!!a.bundle !== !!b.bundle) return a.bundle ? -1 : 1;
+    return a.nameEn.localeCompare(b.nameEn);
+  });
+
+  host.innerHTML = entries.map(e => {
+    const bits = [];
+    if (e.bundle) bits.push(`funds &middot; ${e.bundle.years.length} yr`);
+    if (e.myneta.length) bits.push(`${e.myneta.length} MLAs`);
+    if (e.neva.length) bits.push('activeness');
+    return `
+    <button type="button" class="state-btn${e.bundle ? ' state-btn--funds' : ''}"
+            data-state="${e.nameEn.replace(/"/g, '&quot;')}" role="tab" aria-selected="false">
+      <span class="state-btn-name">${e.nameEn}</span>
+      <span class="state-btn-sub">${bits.join(' &middot; ') || 'no data yet'}</span>
+    </button>`;
+  }).join('');
+
   host.querySelectorAll('.state-btn').forEach(btn => {
     btn.addEventListener('click', () => selectState(btn.getAttribute('data-state')));
   });
 }
 
 /** Switch the whole page to a state and re-render every state-driven section. */
-function selectState(code) {
-  if (!stateBundles.has(code)) return;
-  activeStateCode = code;
-  localStorage.setItem('nt_state', code);
-  const state = activeState();
+function selectState(name) {
+  const entry = stateIndex.get(name);
+  if (!entry) return;
+  activeStateName = name;
+  localStorage.setItem('nt_state_name', name);
+  const state = entry.bundle;
 
   document.querySelectorAll('#state-switcher .state-btn').forEach(b => {
-    const on = b.getAttribute('data-state') === code;
+    const on = b.getAttribute('data-state') === name;
     b.classList.toggle('is-active', on);
     b.setAttribute('aria-selected', String(on));
   });
 
-  document.querySelectorAll('[data-state-name]').forEach(el => { el.textContent = state.def.nameEn; });
-  applyColumnLabels(state);
-  applySectionCapabilities(state);
-  renderHeroStats(state);
+  document.querySelectorAll('[data-state-name]').forEach(el => { el.textContent = entry.nameEn; });
+  applySectionCapabilities(entry);
 
-  populateStateFilters(state);
-  const search = document.getElementById('mla-search');
-  if (search) search.value = '';
-  page = 1;
-  filtered = [...state.rows];
-  renderTable();
-  updateRankings();
-  renderCharts(state);
-  renderGraphifyTree(state);
+  if (state) {
+    applyColumnLabels(state);
+    renderHeroStats(state);
+    populateStateFilters(state);
+    const search = document.getElementById('mla-search');
+    if (search) search.value = '';
+    page = 1;
+    filtered = [...state.rows];
+    renderTable();
+    updateRankings();
+    renderCharts(state);
+    renderGraphifyTree(state);
+    if (indiaMap && state.def.mapCenter) indiaMap.setView(state.def.mapCenter, state.def.mapZoom || 7);
+  } else {
+    renderHeroStatsFromProfiles(entry);
+  }
 
-  if (indiaMap && state.def.mapCenter) indiaMap.setView(state.def.mapCenter, state.def.mapZoom || 7);
+  populateProfileDropdown();
+  renderProfiles();
+  renderActivenessSection();
 }
 
 /**
@@ -1008,8 +1064,9 @@ function applyColumnLabels(state) {
  * Hide sections a state has no data for, and say why, rather than showing an
  * empty table that looks like a bug.
  */
-function applySectionCapabilities(state) {
-  const caps = state.capabilities;
+function applySectionCapabilities(entry) {
+  const state = entry.bundle;
+  const caps = state ? state.capabilities : {};
   const toggle = (id, enabled, reason) => {
     const section = document.getElementById(id);
     if (!section) return;
@@ -1034,18 +1091,39 @@ function applySectionCapabilities(state) {
   const tableNote = document.getElementById('table-meta');
   if (tableNote) {
     tableNote.dataset.capNote = caps.allocation === false
-      ? `${state.def.nameEn} publishes the amount each MLA recommended, not a per-member allocation or expenditure.`
+      ? `${entry.nameEn} publishes the amount each MLA recommended, not a per-member allocation or expenditure.`
       : '';
   }
 
-  toggle('activeness', caps.activeness,
-    `${state.def.nameEn} does not publish a NeVA-style record of assembly questions, so activeness cannot be shown yet.`);
-  toggle('profiles', caps.affidavits,
-    `No affidavit dataset is loaded for ${state.def.nameEn}.`);
+  // Most states run no MLA-LAD portal at all. Say that plainly instead of
+  // leaving the state out of the picker.
+  toggle('mla-data', !!state,
+    `${entry.nameEn} does not publish MLA-LAD works or fund data online. Profiles and activeness below come from MyNeta and NeVA.`);
+  toggle('charts', !!state,
+    `Fund charts need fund data, which ${entry.nameEn} does not publish.`);
 
-  // The profiles section keeps its own scope tabs; point them at this state.
-  const tab = document.querySelector(`.profile-tab[data-profile-scope="${state.def.mynetaKey}"]`);
-  if (tab && caps.affidavits) tab.click();
+  toggle('activeness', entry.neva.length > 0,
+    `${entry.nameEn}'s assembly is not live on the NeVA platform, so no record of questions is available.`);
+  toggle('profiles', entry.myneta.length > 0,
+    `No MyNeta affidavit record is loaded for ${entry.nameEn}.`);
+}
+
+/** Hero figures for a state that publishes no fund data at all. */
+function renderHeroStatsFromProfiles(entry) {
+  const set = (id, value, label) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.textContent = value;
+    const lbl = el.parentElement?.querySelector('.stat-label');
+    if (lbl && label) lbl.textContent = label;
+  };
+  const cases = entry.myneta.filter(m => Number(m['Criminal Cases'] || 0) > 0).length;
+  const questions = entry.neva.reduce((t, m) => t + Number(m.q_total || 0), 0);
+  set('stat-mlas', String(entry.myneta.length || entry.neva.length), 'MLAs Profiled');
+  set('stat-alloc', '—', 'No Fund Portal');
+  set('stat-spent', entry.myneta.length ? String(cases) : '—', 'MLAs With Criminal Cases');
+  set('stat-works', entry.neva.length ? questions.toLocaleString('en-IN') : '—', 'Questions Asked');
+  set('stat-years', entry.myneta[0]?.['Election Year'] || '—', 'Election Year');
 }
 
 /** Hero figures computed from the active state, never hardcoded. */
@@ -1118,7 +1196,7 @@ async function init() {
   });
   document.getElementById('export-csv-btn')?.addEventListener('click', exportFilteredCSV);
 
-  const [bundles, upMyNeta, rajMyNeta, lsMyNeta, upMyNeta17, rajMyNeta18, lsMyNeta19, upVS, nevaRows, sansadRows, prsRows, wikiRows, socialRows] = await Promise.all([
+  const [bundles, upMyNeta, rajMyNeta, lsMyNeta, upMyNeta17, rajMyNeta18, lsMyNeta19, upVS, nevaRows, sansadRows, prsRows, wikiRows, socialRows, allStatesMyNeta, allStatesNeva] = await Promise.all([
     Promise.all(STATES.map(st => fetchCSV(st.fundUrlIsLocal ? `${base}${st.fundUrl}` : st.fundUrl)
       .then(rows => buildStateData(st, rows)))),
     fetchCSV(`${base}data/MyNeta_UP_2022.csv`),
@@ -1133,9 +1211,10 @@ async function init() {
     fetchCSV(`${base}data/PRS_LokSabha_18_Activeness.csv`),
     fetchCSV(`${base}data/Wikipedia_Neta_Bios.csv`),
     fetchCSV(`${base}data/Neta_Social_Links.csv`),
+    fetchCSV(`${base}data/MyNeta_AllStates_MLAs.csv`),
+    fetchCSV(`${base}data/NeVA_AllStates_Members.csv`),
   ]);
   for (const b of bundles) if (b.rows.length) stateBundles.set(b.code, b);
-  if (!stateBundles.has(activeStateCode)) activeStateCode = [...stateBundles.keys()][0] || 'UP';
 
   mynetaData = { UP: upMyNeta, RAJ: rajMyNeta, LS: lsMyNeta };
   mynetaHist = { UP: upMyNeta17, RAJ: rajMyNeta18, LS: lsMyNeta19 };
@@ -1167,7 +1246,7 @@ async function init() {
     btn.addEventListener('click', () => {
       document.querySelectorAll('.profile-tab').forEach(b => b.classList.remove('is-active'));
       btn.classList.add('is-active');
-      activeProfileScope = btn.getAttribute('data-profile-scope') || 'UP';
+      activeProfileScope = btn.getAttribute('data-profile-scope') || 'STATE';
       populateProfileDropdown();
       renderProfiles();
     });
@@ -1177,8 +1256,14 @@ async function init() {
   });
   document.getElementById('profile-search')?.addEventListener('input', debounce(renderProfiles, 200));
 
+  mynetaAllStates = allStatesMyNeta;
+  nevaAllStates = allStatesNeva;
+  stateIndex = buildStateIndex();
+  if (!stateIndex.has(activeStateName)) {
+    activeStateName = [...stateIndex.keys()][0] || 'Uttar Pradesh';
+  }
   buildStateSwitcher();
-  selectState(activeStateCode);
+  selectState(activeStateName);
 
   // One normalised feed for the BI studio, every state included.
   const normalizedRecords = [...stateBundles.values()].flatMap(b => b.rows.map(r => ({
@@ -1218,14 +1303,31 @@ async function init() {
   document.getElementById('house-filter')?.addEventListener('change', applyFilters);
 }
 
+/**
+ * MyNeta rows for the current scope: the selected state, or the Lok Sabha.
+ * State rows come from the combined all-states export, so every state the
+ * scraper covers is selectable, not just the three with fund portals.
+ */
+function profileRows() {
+  if (activeProfileScope === 'LS') return mynetaData.LS || [];
+  return activeEntry()?.myneta || [];
+}
+
+/** NeVA row for a constituency in the active state, if the house is onboarded. */
+function nevaRowFor(constKey) {
+  const target = normConst(constKey);
+  return (activeEntry()?.neva || []).find(m => normConst(m.constituency) === target) || null;
+}
+
 function populateProfileDropdown() {
   const sel = document.getElementById('constituency-dropdown');
   const card = document.getElementById('unified-neta-card');
   if (!sel) return;
   if (card) card.hidden = true;
-  const rows = activeProfileScope === 'UP' && upVidhanData.length
+  const isUp = activeProfileScope === 'STATE' && activeStateName === 'Uttar Pradesh' && upVidhanData.length;
+  const rows = isUp
     ? upVidhanData.map(u => ({ key: u.ac_name_en || u.mla_name_en, label: `${u.ac_name_en} — ${u.mla_name_en} (${u.party_short || u.party_en})` }))
-    : (mynetaData[activeProfileScope] || []).map(m => ({ key: m['Constituency'], label: `${m['Constituency']} — ${m['Candidate']} (${m['Party']})` }));
+    : profileRows().map(m => ({ key: m['Constituency'], label: `${m['Constituency']} — ${m['Candidate']} (${m['Party']})` }));
 
   rows.sort((a, b) => a.label.localeCompare(b.label));
   sel.innerHTML = `<option value="">Select Constituency / Neta (${rows.length})...</option>` +
@@ -1329,23 +1431,59 @@ function findVidhanMatch(rawName, myneta) {
   }) || null;
 }
 
+/**
+ * Open a profile. `scope` is 'LS' for the Lok Sabha or 'STATE' for the
+ * selected state; the legacy per-state codes the map still passes ('UP',
+ * 'RAJ', …) are treated as 'STATE' so one caller does not have to know which
+ * state is active.
+ */
 function openProfileModal(constKey, scope) {
   const norm = normConst;
   const target = norm(constKey);
-  const vs = scope === 'UP' ? upVidhanData.find(u => norm(u.ac_name_en) === target) : null;
-  const mn = (mynetaData[scope] || []).find(m => norm(m['Constituency']) === target);
+  const isLS = scope === 'LS';
+  const entry = activeEntry();
+  const isUp = !isLS && activeStateName === 'Uttar Pradesh';
+
+  const mnPool = isLS ? (mynetaData.LS || []) : (entry?.myneta || []);
+  const histKey = isLS ? 'LS' : (activeStateName === 'Rajasthan' ? 'RAJ' : 'UP');
+  const wikiScope = isLS ? 'LS' : (activeStateName === 'Rajasthan' ? 'RAJ' : 'UP');
+
+  const vs = isUp ? upVidhanData.find(u => norm(u.ac_name_en) === target) : null;
+  const mn = mnPool.find(m => norm(m['Constituency']) === target);
   const candName = (mn?.['Candidate'] || vs?.mla_name_en || '').toLowerCase().replace(/[^a-z\s]/g, '').trim();
-  const mnPrev = (mynetaHist[scope] || []).find(m => {
+  const mnPrev = (mynetaHist[histKey] || []).find(m => {
     const nm = (m['Candidate'] || '').toLowerCase().replace(/[^a-z\s]/g, '').trim();
     return (candName && nm && (nm === candName || nm.includes(candName) || candName.includes(nm)))
       || norm(m['Constituency']) === target;
   }) || null;
-  const neva = scope === 'UP' ? findNevaMatch(constKey, vs, mn) : null;
-  const sansad = scope === 'LS' ? sansadLsData.find(s => norm(s.constituency) === target) : null;
-  const prs = scope === 'LS' ? prsLsData.find(p => norm(p['Constituency']) === target) : null;
-  const wiki = wikiBiosData.find(w => w.scope === scope && norm(w.constituency) === target) || null;
-  const social = socialLinksData.find(s => s.scope === scope && norm(s.constituency) === target) || null;
-  const ladRows = scope === 'UP' ? ladRowsForAc(vs?.ac_name_en || constKey) : [];
+
+  // UP keeps its richer purpose-built join; every other state uses the
+  // combined NeVA export, mapped onto the same shape the modal expects.
+  let neva = null;
+  if (isUp) {
+    neva = findNevaMatch(constKey, vs, mn);
+  } else if (!isLS) {
+    const row = nevaRowFor(constKey);
+    if (row) {
+      neva = {
+        name_en: row.name, name_hi: row.name_alt, constituency_hi: row.constituency,
+        party_hi: row.party, photo_url: row.photo_url, neva_url: row.neva_url,
+        father_name: row.father_name, dob: row.dob, birthplace: row.birthplace,
+        email: row.email, phone: row.phone, caste_category: row.caste_category,
+        education: row.education, interests: row.interests,
+        q_total_18: row.q_total, q_starred_18: row.q_starred,
+        q_unstarred_18: row.q_unstarred, q_short_18: row.q_short,
+        notices_18: row.notices, committees_18: row.committees,
+        q_by_year_json: row.q_by_year_json, member_id: row.member_id,
+      };
+    }
+  }
+
+  const sansad = isLS ? sansadLsData.find(s => norm(s.constituency) === target) : null;
+  const prs = isLS ? prsLsData.find(p => norm(p['Constituency']) === target) : null;
+  const wiki = wikiBiosData.find(w => w.scope === wikiScope && norm(w.constituency) === target) || null;
+  const social = socialLinksData.find(s => s.scope === wikiScope && norm(s.constituency) === target) || null;
+  const ladRows = (!isLS && entry?.bundle) ? seatRows(entry.bundle, vs?.ac_name_en || constKey) : [];
 
   renderWholesomeModal({
     titleText: constKey,
@@ -1359,7 +1497,7 @@ function openProfileModal(constKey, scope) {
     social,
     ladRows,
     fallbackDistrict: vs?.district_en || sansad?.state || prs?.['State'] || '',
-    fallbackHouse: scope === 'LS' ? 'Lok Sabha' : 'Vidhan Sabha',
+    fallbackHouse: isLS ? 'Lok Sabha' : `Vidhan Sabha · ${activeStateName}`,
   });
 }
 
@@ -1383,6 +1521,7 @@ function renderProfiles() {
   if (activeProfileScope === 'LS') {
     (mynetaData.LS || []).forEach(m => { mnLsMap[norm(m['Constituency'])] = m; });
   }
+  const stateRows = profileRows();
   const sourceRows = activeProfileScope === 'LS' && sansadLsData.length
     ? sansadLsData.map(s => {
         const mn = mnLsMap[norm(s.constituency)];
@@ -1397,7 +1536,7 @@ function renderProfiles() {
           _sub: s.state || '',
         };
       })
-    : (mynetaData[activeProfileScope] || []);
+    : stateRows;
 
   const rows = sourceRows.filter(r => {
     if (!q) return true;
@@ -1418,12 +1557,16 @@ function renderProfiles() {
     const casesRaw = r['Criminal Cases'];
     const cases = casesRaw === '—' ? null : (parseInt(casesRaw || 0, 10) || 0);
     const caseColor = cases === null ? 'var(--color-text-muted)' : (cases > 0 ? 'var(--color-danger)' : 'var(--color-success)');
-    const vs = activeProfileScope === 'UP' ? upVidhanData.find(u => norm(u.ac_name_en) === norm(r['Constituency'])) : null;
+    const isUpState = activeProfileScope === 'STATE' && activeStateName === 'Uttar Pradesh';
+    const vs = isUpState ? upVidhanData.find(u => norm(u.ac_name_en) === norm(r['Constituency'])) : null;
+    const nv = activeProfileScope === 'STATE' ? nevaRowFor(r['Constituency']) : null;
     const constAttr = (r['Constituency'] || '').replace(/"/g, '&quot;');
     return `<tr data-const="${constAttr}" data-scope="${activeProfileScope}">
       <td>
         <div class="mla-name">${r['Candidate'] || ''}</div>
-        ${vs ? `<div class="mla-area">${vs.mla_name_hi} &bull; ${vs.district_en}</div>` : (r._sub ? `<div class="mla-area">${r._sub}</div>` : '')}
+        ${vs ? `<div class="mla-area">${vs.mla_name_hi} &bull; ${vs.district_en}</div>`
+             : (nv?.q_total ? `<div class="mla-area">${nv.q_total} questions asked</div>`
+             : (r._sub ? `<div class="mla-area">${r._sub}</div>` : ''))}
       </td>
       <td>${r['Constituency'] || ''}</td>
       <td>${r['Party'] || ''}</td>
@@ -1444,28 +1587,45 @@ function renderProfiles() {
     });
   });
 
-  if (meta) meta.textContent = `Showing ${slice.length} of ${rows.length} profiles (${activeProfileScope}) — click any row for full wholesome profile`;
+  if (meta) {
+    const where = activeProfileScope === 'LS' ? 'Lok Sabha' : activeStateName;
+    meta.textContent = `Showing ${slice.length} of ${rows.length} ${where} profiles — click any row for the full profile`;
+  }
 }
 
+/**
+ * Activeness for whichever state is selected, from the combined NeVA export
+ * (scrape_neva.py). Field names come from that file — q_total, q_starred and
+ * so on — rather than the UP-only q_total_18 the first version used, so every
+ * onboarded house renders through the same code.
+ */
 function renderActivenessSection() {
-  if (!nevaActiveness.length) return;
+  const entry = activeEntry();
+  const rows = entry?.neva || [];
   const kpiEl = document.getElementById('activeness-kpis');
+  const n = v => parseInt(v || 0, 10) || 0;
 
-  let totQ = 0, totStarred = 0, totUnstarred = 0, totShort = 0, totNotices = 0, activeMlas = 0;
+  [nevaYearChart, nevaTypeChart, nevaTopChart].forEach(c => c?.destroy());
+  nevaYearChart = nevaTypeChart = nevaTopChart = null;
+  if (!rows.length) {
+    if (kpiEl) kpiEl.innerHTML = '';
+    return;
+  }
+
+  let totQ = 0, totStarred = 0, totUnstarred = 0, totShort = 0, totNotices = 0, activeMembers = 0;
   const yearTotals = {};
-  nevaActiveness.forEach(n => {
-    const q = parseInt(n.q_total_18 || 0, 10) || 0;
+  rows.forEach(m => {
+    const q = n(m.q_total);
     totQ += q;
-    totStarred += parseInt(n.q_starred_18 || 0, 10) || 0;
-    totUnstarred += parseInt(n.q_unstarred_18 || 0, 10) || 0;
-    totShort += parseInt(n.q_short_18 || 0, 10) || 0;
-    totNotices += parseInt(n.notices_18 || 0, 10) || 0;
-    if (q > 0) activeMlas += 1;
-    if (n.q_by_year_json) {
+    totStarred += n(m.q_starred);
+    totUnstarred += n(m.q_unstarred);
+    totShort += n(m.q_short);
+    totNotices += n(m.notices);
+    if (q > 0) activeMembers += 1;
+    if (m.q_by_year_json) {
       try {
-        const yObj = JSON.parse(n.q_by_year_json);
-        Object.entries(yObj).forEach(([yr, cnt]) => {
-          if (yr !== 'Unknown') yearTotals[yr] = (yearTotals[yr] || 0) + (Number(cnt) || 0);
+        Object.entries(JSON.parse(m.q_by_year_json)).forEach(([yr, cnt]) => {
+          if (yr && yr !== 'Unknown') yearTotals[yr] = (yearTotals[yr] || 0) + (Number(cnt) || 0);
         });
       } catch {}
     }
@@ -1473,55 +1633,53 @@ function renderActivenessSection() {
 
   if (kpiEl) {
     kpiEl.innerHTML = `
-      <div class="kpi-chip"><div class="kpi-chip-val">${totQ.toLocaleString('en-IN')}</div><div class="kpi-chip-lbl">Total Questions (18th VS)</div></div>
-      <div class="kpi-chip"><div class="kpi-chip-val">${totStarred.toLocaleString('en-IN')}</div><div class="kpi-chip-lbl">Starred (तारांकित)</div></div>
-      <div class="kpi-chip"><div class="kpi-chip-val">${totUnstarred.toLocaleString('en-IN')}</div><div class="kpi-chip-lbl">Unstarred (अतारांकित)</div></div>
+      <div class="kpi-chip"><div class="kpi-chip-val">${totQ.toLocaleString('en-IN')}</div><div class="kpi-chip-lbl">Total Questions</div></div>
+      <div class="kpi-chip"><div class="kpi-chip-val">${totStarred.toLocaleString('en-IN')}</div><div class="kpi-chip-lbl">Starred</div></div>
+      <div class="kpi-chip"><div class="kpi-chip-val">${totUnstarred.toLocaleString('en-IN')}</div><div class="kpi-chip-lbl">Unstarred</div></div>
       <div class="kpi-chip"><div class="kpi-chip-val">${totShort.toLocaleString('en-IN')}</div><div class="kpi-chip-lbl">Short Notice</div></div>
       <div class="kpi-chip"><div class="kpi-chip-val">${totNotices.toLocaleString('en-IN')}</div><div class="kpi-chip-lbl">Notices Raised</div></div>
-      <div class="kpi-chip"><div class="kpi-chip-val">${activeMlas} / ${nevaActiveness.length}</div><div class="kpi-chip-lbl">MLAs Asking Questions</div></div>
+      <div class="kpi-chip"><div class="kpi-chip-val">${activeMembers} / ${rows.length}</div><div class="kpi-chip-lbl">Members Asking Questions</div></div>
     `;
   }
 
   const years = Object.keys(yearTotals).sort();
-  nevaYearChart?.destroy();
   const yrEl = document.getElementById('neva-year-chart');
+  setPanelAvailability('neva-year-chart', years.length > 0,
+    `${entry.nameEn}'s NeVA portal does not date its questions, so a year-wise trend cannot be drawn.`);
   if (yrEl && years.length) {
     nevaYearChart = new Chart(yrEl, {
       type: 'bar',
-      data: {
-        labels: years,
-        datasets: [{ label: 'Questions Asked', data: years.map(y => yearTotals[y]), backgroundColor: '#1a4fa0' }],
-      },
+      data: { labels: years, datasets: [{ label: 'Questions Asked', data: years.map(y => yearTotals[y]), backgroundColor: '#1a4fa0' }] },
       options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } },
     });
   }
 
-  nevaTypeChart?.destroy();
   const typeEl = document.getElementById('neva-type-chart');
-  if (typeEl) {
+  setPanelAvailability('neva-type-chart', totQ > 0,
+    `${entry.nameEn} publishes member profiles on NeVA but no questions.`);
+  if (typeEl && totQ > 0) {
     nevaTypeChart = new Chart(typeEl, {
       type: 'doughnut',
       data: {
-        labels: ['Unstarred (अतारांकित)', 'Starred (तारांकित)', 'Short Notice (अल्पसूचित)'],
+        labels: ['Unstarred', 'Starred', 'Short Notice'],
         datasets: [{ data: [totUnstarred, totStarred, totShort], backgroundColor: ['#2563eb', '#e8650a', '#059669'] }],
       },
       options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } } },
     });
   }
 
-  const top15 = [...nevaActiveness]
-    .sort((a, b) => (parseInt(b.q_total_18 || 0, 10) || 0) - (parseInt(a.q_total_18 || 0, 10) || 0))
-    .slice(0, 15);
-  nevaTopChart?.destroy();
+  const top15 = [...rows].sort((a, b) => n(b.q_total) - n(a.q_total)).slice(0, 15).filter(m => n(m.q_total) > 0);
   const topEl = document.getElementById('neva-top-chart');
+  setPanelAvailability('neva-top-chart', top15.length > 0,
+    `No member of ${entry.nameEn}'s assembly has questions recorded on NeVA.`);
   if (topEl && top15.length) {
     nevaTopChart = new Chart(topEl, {
       type: 'bar',
       data: {
-        labels: top15.map(m => `${m.name_en} (${m.constituency_hi})`),
+        labels: top15.map(m => `${m.name}${m.constituency ? ` (${m.constituency})` : ''}`),
         datasets: [
-          { label: 'Unstarred', data: top15.map(m => parseInt(m.q_unstarred_18 || 0, 10) || 0), backgroundColor: '#2563eb' },
-          { label: 'Starred', data: top15.map(m => parseInt(m.q_starred_18 || 0, 10) || 0), backgroundColor: '#e8650a' },
+          { label: 'Unstarred', data: top15.map(m => n(m.q_unstarred)), backgroundColor: '#2563eb' },
+          { label: 'Starred', data: top15.map(m => n(m.q_starred)), backgroundColor: '#e8650a' },
         ],
       },
       options: {
@@ -1532,19 +1690,7 @@ function renderActivenessSection() {
         onClick: (_evt, els) => {
           if (!els.length) return;
           const m = top15[els[0].index];
-          if (!m) return;
-          const vs = upVidhanData.find(u => (u.ac_name_hi || '').trim() === (m.constituency_hi || '').trim());
-          const mn = (mynetaData.UP || []).find(x => (x['Candidate'] || '').toLowerCase().trim() === (m.name_en || '').toLowerCase().trim());
-          const ladRows = ladRowsForAc(vs?.ac_name_en);
-          renderWholesomeModal({
-            titleText: m.name_en,
-            vs,
-            myneta: mn,
-            neva: m,
-            ladRows,
-            fallbackDistrict: vs?.district_en || '',
-            fallbackHouse: 'Vidhan Sabha',
-          });
+          if (m?.constituency) openProfileModal(m.constituency, 'STATE');
         },
       },
     });
