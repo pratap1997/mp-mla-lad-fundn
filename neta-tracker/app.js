@@ -3,18 +3,12 @@ import Chart from 'chart.js/auto';
 import L from 'leaflet';
 import { TRANSLATIONS } from './i18n.js';
 import { normalizeDistrictKey } from './geo.js';
-import { mountExplorer } from './explorer.jsx';
 import { initRagChatbot } from './rag-chatbot.js';
 import { ISSUE_TOPICS } from './topics.js';
 import { acKeyFromEnglish } from './lad-join.js';
 import { STATES, getState, buildStateData, seatRows, totalsFor } from './state-data.js';
 import { normConst, normKey } from './norm.js';
-
-const GITHUB_RAW = 'https://raw.githubusercontent.com/pratap1997/mp-mla-lad-fundn/main';
-const DATA_SOURCES = {
-  fund: `${GITHUB_RAW}/UP_MLA_LAD_Fund_YearWise.csv`,
-  raj:  `${GITHUB_RAW}/Rajasthan_RDPRWMS/MLA_LAD_Rajasthan_YearWise.csv`,
-};
+import { initRouter, navigate, parseHash, slugify, LS_SLUG } from './router.js';
 
 let lang = localStorage.getItem('nt_lang') || 'en';
 // Fund data is held per state as a StateData bundle (see state-data.js).
@@ -44,6 +38,8 @@ let indiaMap = null;
 let indiaLayerGroup = null;
 let indiaHighlightLayer = null;
 let indiaMapMode = 'LS';
+const INDIA_VIEW = [[6.8, 68.2], [36.8, 97.4]];
+let indiaMapTouched = false;
 let mynetaData = { UP: [], RAJ: [], LS: [] };
 let mynetaHist = { UP: [], RAJ: [], LS: [] };
 let upVidhanData = [];
@@ -392,10 +388,9 @@ function fmtCompact(v) {
 }
 
 function renderWholesomeModal({ titleText, vs, myneta, mynetaPrev, neva, sansad, prs, wiki, social, ladRows, fallbackDistrict, fallbackHouse }) {
-  const modal = document.getElementById('mla-modal');
-  const title = document.getElementById('modal-title');
-  const body = document.getElementById('modal-body');
-  if (!modal || !title || !body) return;
+  const title = document.getElementById('member-title');
+  const body = document.getElementById('member-body');
+  if (!title || !body) return;
 
   const displayName = neva?.name_en
     ? `${neva.name_en} (${neva.name_hi || vs?.mla_name_hi || ''})`
@@ -491,11 +486,11 @@ function renderWholesomeModal({ titleText, vs, myneta, mynetaPrev, neva, sansad,
             </thead>
             <tbody>
               ${ladRows.map(h => `<tr>
-                <td>${h.year}</td>
-                <td class="num">₹${fmt(h.allocated)}</td>
-                <td class="num">₹${fmt(h.sanctioned)}</td>
-                <td class="num">${h.spent === null ? '<span class="cell-na">—</span>' : `₹${fmt(h.spent)}`}</td>
-                <td class="num">${h.remaining === null ? '<span class="cell-na">—</span>' : `₹${fmt(h.remaining)}`}</td>
+                <td data-label="Year">${h.year}</td>
+                <td class="num" data-label="Allocated (L)">₹${fmt(h.allocated)}</td>
+                <td class="num" data-label="Sanctioned (L)">₹${fmt(h.sanctioned)}</td>
+                <td class="num" data-label="Spent (L)">${h.spent === null ? '<span class="cell-na">—</span>' : `₹${fmt(h.spent)}`}</td>
+                <td class="num" data-label="Remaining (L)">${h.remaining === null ? '<span class="cell-na">—</span>' : `₹${fmt(h.remaining)}`}</td>
               </tr>`).join('')}
             </tbody>
           </table>
@@ -568,8 +563,8 @@ function renderWholesomeModal({ titleText, vs, myneta, mynetaPrev, neva, sansad,
               <table class="data-table">
                 <thead><tr><th>Election</th><th>Constituency</th><th>Party</th><th class="num">Assets</th><th class="num">Cases</th></tr></thead>
                 <tbody>
-                  ${mynetaPrev ? `<tr><td>Previous</td><td>${mynetaPrev['Constituency'] || '—'}</td><td>${mynetaPrev['Party'] || '—'}</td><td class="num">${mynetaPrev['Assets Display'] || '—'}</td><td class="num">${mynetaPrev['Criminal Cases'] ?? '—'}</td></tr>` : ''}
-                  ${myneta ? `<tr><td>Latest</td><td>${myneta['Constituency'] || '—'}</td><td>${myneta['Party'] || '—'} ${switchedParty ? '<span class="hist-badge">Party Switched</span>' : ''}</td><td class="num">${myneta['Assets Display'] || '—'} ${growthPct !== null ? `<span class="hist-badge hist-badge--up">${Number(growthPct) >= 0 ? `+${growthPct}%` : `${growthPct}%`}</span>` : ''}</td><td class="num">${myneta['Criminal Cases'] ?? '—'}</td></tr>` : ''}
+                  ${mynetaPrev ? `<tr><td data-label="Election">Previous</td><td data-label="Constituency">${mynetaPrev['Constituency'] || '—'}</td><td data-label="Party">${mynetaPrev['Party'] || '—'}</td><td class="num" data-label="Assets">${mynetaPrev['Assets Display'] || '—'}</td><td class="num" data-label="Cases">${mynetaPrev['Criminal Cases'] ?? '—'}</td></tr>` : ''}
+                  ${myneta ? `<tr><td data-label="Election">Latest</td><td data-label="Constituency">${myneta['Constituency'] || '—'}</td><td data-label="Party">${myneta['Party'] || '—'} ${switchedParty ? '<span class="hist-badge">Party Switched</span>' : ''}</td><td class="num" data-label="Assets">${myneta['Assets Display'] || '—'} ${growthPct !== null ? `<span class="hist-badge hist-badge--up">${Number(growthPct) >= 0 ? `+${growthPct}%` : `${growthPct}%`}</span>` : ''}</td><td class="num" data-label="Cases">${myneta['Criminal Cases'] ?? '—'}</td></tr>` : ''}
                 </tbody>
               </table>
             </div>
@@ -578,8 +573,7 @@ function renderWholesomeModal({ titleText, vs, myneta, mynetaPrev, neva, sansad,
       })()}
     </div>
   `;
-  modal.hidden = false;
-  activateModal();
+  // Visibility belongs to the router: this function only fills the page.
 
   // Tab switching
   body.querySelectorAll('.modal-tab').forEach(btn => {
@@ -646,10 +640,10 @@ function renderWholesomeModal({ titleText, vs, myneta, mynetaPrev, neva, sansad,
               ${mine.slice(0, 100).map(q => {
                 const cls = q.q_type === 'Starred' ? 'q-badge--starred' : (q.q_type === 'Short Notice' ? 'q-badge--short' : 'q-badge--unstarred');
                 return `<tr>
-                  <td style="white-space:nowrap">${q.date || q.year || '—'}</td>
-                  <td><span class="q-badge ${cls}">${q.q_type}</span></td>
-                  <td>${q.minister || '—'}</td>
-                  <td>${q.subject || '—'}</td>
+                  <td style="white-space:nowrap" data-label="Date">${q.date || q.year || '—'}</td>
+                  <td data-label="Type"><span class="q-badge ${cls}">${q.q_type}</span></td>
+                  <td data-label="Minister">${q.minister || '—'}</td>
+                  <td data-label="Subject">${q.subject || '—'}</td>
                 </tr>`;
               }).join('')}
             </tbody>
@@ -660,8 +654,14 @@ function renderWholesomeModal({ titleText, vs, myneta, mynetaPrev, neva, sansad,
   }
 }
 
-/** Open the detail modal from a canonical fund row of the active state. */
+/** Navigate to the member page for a fund row. */
 function openMlaModal(row) {
+  const stateName = STATES.find(st => st.code === row.stateCode)?.nameEn || activeStateName;
+  navigate(seatRoute(slugify(stateName), row.seatKey));
+}
+
+/** Fill the member page from a canonical fund row of the active state. */
+function renderMemberFromRow(row) {
   const state = activeState();
   const ladRows = state?.bySeat.get(row.seatKey) || [row];
   const caps = state?.capabilities || {};
@@ -683,47 +683,152 @@ function openMlaModal(row) {
   });
 }
 
-// Element that had focus when the dialog opened, so it can be given back.
-let modalOpener = null;
+// ── Member page ─────────────────────────────────────────────
+// What used to be a dialog is a routed page: it has an address, so it can be
+// shared, bookmarked, indexed and printed. The renderers above are unchanged;
+// only who decides to show them has moved.
 
-function focusableIn(root) {
-  return [...root.querySelectorAll('a[href], button:not([disabled]), input, select, textarea, [tabindex]:not([tabindex="-1"])')]
-    .filter(el => el.offsetParent !== null);
+/** True once the user has navigated inside the app, so Back has somewhere to go. */
+let hasInAppHistory = false;
+
+function showView(name) {
+  const views = {
+    home: document.getElementById('main'),
+    member: document.getElementById('member-view'),
+    methodology: document.getElementById('methodology-view'),
+  };
+  for (const [key, el] of Object.entries(views)) {
+    if (el) el.hidden = key !== name;
+  }
+  if (name === 'home') {
+    // Charts laid out while the page was hidden measure zero; nudge them.
+    window.dispatchEvent(new Event('resize'));
+  } else {
+    window.scrollTo({ top: 0, behavior: 'auto' });
+    document.getElementById(name === 'member' ? 'member-title' : 'method-title')?.focus();
+  }
 }
 
-function closeModal() {
-  const modal = document.getElementById('mla-modal');
-  if (!modal || modal.hidden) return;
-  modal.hidden = true;
-  modalOpener?.focus();
-  modalOpener = null;
+/** Keep the tab title and share preview in step with the route. */
+function setPageMeta(title, description) {
+  document.title = title;
+  const set = (selector, attr, value) => {
+    const el = document.querySelector(selector);
+    if (el) el.setAttribute(attr, value);
+  };
+  set('meta[name="description"]', 'content', description);
+  set('meta[property="og:title"]', 'content', title);
+  set('meta[property="og:description"]', 'content', description);
+  set('meta[property="og:url"]', 'content', window.location.href);
+  set('link[rel="canonical"]', 'href', window.location.href);
 }
 
-/** Called once the dialog's content is in the DOM. */
-function activateModal() {
-  const modal = document.getElementById('mla-modal');
-  if (!modal) return;
-  modalOpener = document.activeElement;
-  (document.getElementById('modal-close') || modal).focus();
+const HOME_TITLE = 'Neta Tracker: Open MLA & MP LAD Fund Portal';
+const HOME_DESC = "Track India's MLAs and MPs: Local Area Development fund spending where it is published, plus affidavits and assembly activeness for every state.";
+
+function stateNameFromSlug(slug) {
+  for (const name of stateIndex.keys()) {
+    if (slugify(name) === slug) return name;
+  }
+  return null;
 }
 
-function setupModal() {
-  const modal = document.getElementById('mla-modal');
-  document.getElementById('modal-close')?.addEventListener('click', closeModal);
-  document.getElementById('modal-backdrop')?.addEventListener('click', closeModal);
+/** The route that addresses one member. */
+function seatRoute(stateSlug, id) {
+  return { name: 'seat', stateSlug, id };
+}
+
+/**
+ * Fill the member page for a route. Returns false when the address does not
+ * resolve, so the router can fall back to home instead of showing a blank page.
+ */
+function renderMemberRoute(stateSlug, id) {
+  if (stateSlug === LS_SLUG) {
+    renderMemberProfile(id, 'LS');
+    return true;
+  }
+  // A seat key ("ac:44", "mlc:…") comes from the fund table; anything else is
+  // a constituency name from the map, the directory or the assistant.
+  if (/^(ac|mlc):/.test(id)) {
+    const rows = activeState()?.bySeat.get(id);
+    if (!rows?.length) return false;
+    renderMemberFromRow(rows[0]);
+    return true;
+  }
+  renderMemberProfile(id, 'STATE');
+  return true;
+}
+
+function handleRoute(route) {
+  if (route.name === 'seat') {
+    const isLS = route.stateSlug === LS_SLUG;
+    const stateName = isLS ? null : stateNameFromSlug(route.stateSlug);
+    if (!isLS && !stateName) { navigate({ name: 'home' }, { replace: true }); return; }
+    if (stateName && stateName !== activeStateName) selectState(stateName);
+    // Show first, then draw: a Chart.js canvas created inside a hidden element
+    // measures zero and renders as a blank strip.
+    showView('member');
+    if (!renderMemberRoute(route.stateSlug, route.id)) {
+      navigate({ name: 'home' }, { replace: true });
+      return;
+    }
+    document.getElementById('member-title')?.focus();
+    const who = document.getElementById('member-title')?.textContent || 'Member';
+    setPageMeta(`${who} — Neta Tracker`,
+      `Fund record, affidavit and assembly activeness for ${who}.`);
+    return;
+  }
+
+  if (route.name === 'methodology') {
+    renderMethodology();
+    showView('methodology');
+    setPageMeta('Methodology & sources — Neta Tracker',
+      'Where every figure on Neta Tracker comes from, what each term means, and what the data cannot tell you.');
+    return;
+  }
+
+  if (route.name === 'state') {
+    const stateName = stateNameFromSlug(route.stateSlug);
+    if (stateName && stateName !== activeStateName) selectState(stateName);
+  }
+  showView('home');
+  setPageMeta(HOME_TITLE, HOME_DESC);
+}
+
+function goBack() {
+  if (hasInAppHistory) window.history.back();
+  else navigate({ name: 'home' });
+}
+
+function setupMemberPage() {
+  document.getElementById('member-back')?.addEventListener('click', goBack);
+  document.getElementById('method-back')?.addEventListener('click', goBack);
+  document.getElementById('member-print')?.addEventListener('click', () => window.print());
+
+  const shareBtn = document.getElementById('member-share');
+  shareBtn?.addEventListener('click', async () => {
+    const url = window.location.href;
+    const title = document.getElementById('member-title')?.textContent || 'Neta Tracker';
+    try {
+      if (navigator.share) { await navigator.share({ title, url }); return; }
+      await navigator.clipboard.writeText(url);
+      const was = shareBtn.textContent;
+      shareBtn.textContent = lang === 'hi' ? 'कॉपी हो गया' : 'Link copied';
+      setTimeout(() => { shareBtn.textContent = was; }, 1800);
+    } catch {
+      // A denied clipboard or a cancelled share sheet is not an error worth
+      // shouting about; the address bar already holds the link.
+    }
+  });
 
   document.addEventListener('keydown', e => {
-    if (!modal || modal.hidden) return;
-    if (e.key === 'Escape') { closeModal(); return; }
-    // Keep Tab inside the dialog while it is open.
-    if (e.key !== 'Tab') return;
-    const items = focusableIn(modal);
-    if (!items.length) return;
-    const first = items[0];
-    const last = items[items.length - 1];
-    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
-    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    if (e.key !== 'Escape') return;
+    const onMember = !document.getElementById('member-view')?.hidden;
+    const onMethod = !document.getElementById('methodology-view')?.hidden;
+    if (onMember || onMethod) goBack();
   });
+
+  window.addEventListener('hashchange', () => { hasInAppHistory = true; });
 }
 
 // ── Export Filtered CSV ─────────────────────────────────────
@@ -1136,8 +1241,13 @@ function renderHeroStatsFromProfiles(entry) {
   set('stat-mlas', String(entry.myneta.length || entry.neva.length), 'MLAs Profiled');
   set('stat-alloc', '—', 'No Fund Portal');
   set('stat-spent', entry.myneta.length ? String(cases) : '—', 'MLAs With Criminal Cases');
-  set('stat-works', entry.neva.length ? questions.toLocaleString('en-IN') : '—', 'Questions Asked');
-  set('stat-years', entry.myneta[0]?.['Election Year'] || '—', 'Election Year');
+  set('stat-unspent', entry.neva.length ? questions.toLocaleString('en-IN') : '—', 'Questions Asked');
+  set('stat-util', entry.myneta[0]?.['Election Year'] || '—', 'Election Year');
+
+  const coverage = document.getElementById('hero-coverage');
+  if (coverage) {
+    coverage.textContent = `${entry.nameEn} publishes no MLA-LAD fund data; affidavits and assembly activeness are shown instead. `;
+  }
 }
 
 /** Hero figures computed from the active state, never hardcoded. */
@@ -1161,8 +1271,22 @@ function renderHeroStats(state) {
     set('stat-spent', t.spent === null ? cr(t.sanctioned) : cr(t.spent),
         t.spent === null ? `Total ${sancLabel}` : 'Total Spent');
   }
-  set('stat-works', t.records.toLocaleString('en-IN'), 'Fund Records');
-  set('stat-years', String(state.years.length), 'Financial Years');
+  // What a reader came to find out: how much of the money went unused, and
+  // what share was used. Both are computed only where the state publishes
+  // expenditure — otherwise they say so rather than standing in for it.
+  const canCompute = t.spent !== null && t.allocated !== null && t.allocated > 0;
+  const unspent = canCompute ? Math.max(0, t.allocated - t.spent) : null;
+  set('stat-unspent', canCompute ? cr(unspent) : '—',
+      canCompute ? 'Allocated but unspent' : 'Expenditure not published');
+  set('stat-util', canCompute ? `${((t.spent / t.allocated) * 100).toFixed(0)}%` : '—',
+      canCompute ? 'Funds used' : 'Cannot be computed');
+
+  const coverage = document.getElementById('hero-coverage');
+  if (coverage) {
+    const years = state.years;
+    const span = years.length ? `${years[0]} to ${years[years.length - 1]}` : 'the years published';
+    coverage.textContent = `${state.def.nameEn}: ${t.records.toLocaleString('en-IN')} fund records, ${span}. `;
+  }
 }
 
 // ── Bootstrap ───────────────────────────────────────────────
@@ -1182,8 +1306,12 @@ async function init() {
 
   const base = import.meta.env.BASE_URL || '/';
 
+  const yearEl = document.getElementById('footer-year');
+  if (yearEl) yearEl.textContent = String(new Date().getFullYear());
+
   applyLanguage(lang);
-  setupModal();
+  setupMemberPage();
+  setupNavToggle();
   setupSorting();
   initIndiaMap();
 
@@ -1210,39 +1338,36 @@ async function init() {
   });
   document.getElementById('export-csv-btn')?.addEventListener('click', exportFilteredCSV);
 
-  const [bundles, upMyNeta, rajMyNeta, lsMyNeta, upMyNeta17, rajMyNeta18, lsMyNeta19, upVS, nevaRows, sansadRows, prsRows, wikiRows, socialRows, allStatesMyNeta, allStatesNeva] = await Promise.all([
+  // Two waves. The first is everything a reader sees before they have chosen
+  // anything; the second is the material that only a member page needs — past
+  // affidavits, biographies, social accounts — which used to hold up the whole
+  // page for another 620 KB.
+  const [bundles, upMyNeta, rajMyNeta, lsMyNeta, upVS, nevaRows, sansadRows, prsRows, allStatesMyNeta, allStatesNeva] = await Promise.all([
     Promise.all(STATES.map(st => fetchCSV(st.fundUrlIsLocal ? `${base}${st.fundUrl}` : st.fundUrl)
       .then(rows => buildStateData(st, rows)))),
     fetchCSV(`${base}data/MyNeta_UP_2022.csv`),
     fetchCSV(`${base}data/MyNeta_Rajasthan_2023.csv`),
     fetchCSV(`${base}data/MyNeta_LokSabha_2024.csv`),
-    fetchCSV(`${base}data/MyNeta_UP_2017.csv`),
-    fetchCSV(`${base}data/MyNeta_Rajasthan_2018.csv`),
-    fetchCSV(`${base}data/MyNeta_LokSabha_2019.csv`),
     fetchCSV(`${base}data/UP_VidhanSabha_18_MLAs.csv`),
     fetchCSV(`${base}data/UP_NeVA_Member_Activeness.csv`),
     fetchCSV(`${base}data/Sansad_LokSabha_18_MPs.csv`),
     fetchCSV(`${base}data/PRS_LokSabha_18_Activeness.csv`),
-    fetchCSV(`${base}data/Wikipedia_Neta_Bios.csv`),
-    fetchCSV(`${base}data/Neta_Social_Links.csv`),
     fetchCSV(`${base}data/MyNeta_AllStates_MLAs.csv`),
     fetchCSV(`${base}data/NeVA_AllStates_Members.csv`),
   ]);
   for (const b of bundles) if (b.rows.length) stateBundles.set(b.code, b);
 
   mynetaData = { UP: upMyNeta, RAJ: rajMyNeta, LS: lsMyNeta };
-  mynetaHist = { UP: upMyNeta17, RAJ: rajMyNeta18, LS: lsMyNeta19 };
   upVidhanData = upVS;
   nevaActiveness = nevaRows;
   sansadLsData = sansadRows;
   prsLsData = prsRows;
-  wikiBiosData = wikiRows;
-  socialLinksData = socialRows;
+  loadSecondaryData(base);
   populateProfileDropdown();
   renderProfiles();
   renderActivenessSection();
   setupIssueHeatmap();
-  updateIndiaMap();
+  setupMapLazyLoad();
   setupHomeUnifiedSearch();
   initRagChatbot({
     getData: () => ({
@@ -1279,18 +1404,10 @@ async function init() {
   buildStateSwitcher();
   selectState(activeStateName);
 
-  // One normalised feed for the BI studio, every state included.
-  const normalizedRecords = [...stateBundles.values()].flatMap(b => b.rows.map(r => ({
-    state: b.def.nameEn,
-    year: r.year,
-    house: r.house,
-    district: r.district || 'State-wide',
-    allocated: r.allocated,
-    sanctioned: r.sanctioned,
-    spent: r.spent === null ? 0 : r.spent,
-    remaining: r.remaining === null ? 0 : r.remaining,
-  })));
-  mountExplorer(document.getElementById('bi-explorer-root'), normalizedRecords, nevaActiveness);
+  // The BI studio is Graphic Walker plus React and react-dom: 4.9 MB of
+  // JavaScript for a drawer most readers never open. It is imported the first
+  // time the drawer is opened, not on page load.
+  setupBiStudio();
 
   document.querySelectorAll('.map-btn[data-mla-view]').forEach(btn => {
     btn.addEventListener('click', () => {
@@ -1307,15 +1424,223 @@ async function init() {
     });
   });
 
-  document.getElementById('advanced-drawer')?.addEventListener('toggle', e => {
-    if (e.currentTarget.open) setTimeout(() => window.dispatchEvent(new Event('resize')), 60);
-  });
 
   document.getElementById('mla-search')?.addEventListener('input', debounce(applyFilters, 220));
   document.getElementById('district-filter')?.addEventListener('change', applyFilters);
   document.getElementById('year-filter')?.addEventListener('change', applyFilters);
   document.getElementById('house-filter')?.addEventListener('change', applyFilters);
+
+  // Last: a shared link such as #/seat/uttar-pradesh/ac:44 can only resolve
+  // once the fund bundles and the state index exist.
+  initRouter(handleRoute);
 }
+
+/**
+ * Datasets only the member page needs. Loaded after first paint; when one is
+ * already open, it is re-rendered so the history and biography appear without
+ * the reader having to do anything.
+ */
+async function loadSecondaryData(base) {
+  const [upMyNeta17, rajMyNeta18, lsMyNeta19, wikiRows, socialRows] = await Promise.all([
+    fetchCSV(`${base}data/MyNeta_UP_2017.csv`),
+    fetchCSV(`${base}data/MyNeta_Rajasthan_2018.csv`),
+    fetchCSV(`${base}data/MyNeta_LokSabha_2019.csv`),
+    fetchCSV(`${base}data/Wikipedia_Neta_Bios.csv`),
+    fetchCSV(`${base}data/Neta_Social_Links.csv`),
+  ]);
+  mynetaHist = { UP: upMyNeta17, RAJ: rajMyNeta18, LS: lsMyNeta19 };
+  wikiBiosData = wikiRows;
+  socialLinksData = socialRows;
+
+  if (!document.getElementById('member-view')?.hidden) handleRoute(parseHash());
+}
+
+// ── Constituency map ────────────────────────────────────────
+// The Lok Sabha boundary file is 1.9 MB and the assembly file 4.7 MB. Drawing
+// the map on page load made every visitor pay for geometry before they had
+// read the first figure; it now loads as the map comes into view.
+function setupMapLazyLoad() {
+  const el = document.getElementById('india-constituency-map');
+  if (!el) return;
+  if (typeof IntersectionObserver === 'undefined') { updateIndiaMap(); return; }
+
+  const observer = new IntersectionObserver(entries => {
+    if (!entries.some(e => e.isIntersecting)) return;
+    observer.disconnect();
+    updateIndiaMap();
+  }, { rootMargin: '400px' });
+  observer.observe(el);
+}
+
+// ── Analyst drawer (Graphic Walker) ─────────────────────────
+let biStudioMounted = false;
+
+function setupBiStudio() {
+  const drawer = document.getElementById('advanced-drawer');
+  if (!drawer) return;
+
+  drawer.addEventListener('toggle', async () => {
+    if (!drawer.open) return;
+    setTimeout(() => window.dispatchEvent(new Event('resize')), 60);
+    if (biStudioMounted) return;
+    biStudioMounted = true;
+
+    const host = document.getElementById('bi-explorer-root');
+    if (host) host.innerHTML = '<div class="loading-row"><span class="spinner"></span> Loading the chart builder…</div>';
+
+    const records = [...stateBundles.values()].flatMap(b => b.rows.map(r => ({
+      state: b.def.nameEn,
+      year: r.year,
+      house: r.house,
+      district: r.district || 'State-wide',
+      allocated: r.allocated,
+      sanctioned: r.sanctioned,
+      spent: r.spent === null ? 0 : r.spent,
+      remaining: r.remaining === null ? 0 : r.remaining,
+    })));
+
+    try {
+      const { mountExplorer } = await import('./explorer.jsx');
+      mountExplorer(host, records, nevaActiveness);
+    } catch (err) {
+      console.warn('BI studio failed to load', err);
+      biStudioMounted = false;
+      if (host) host.innerHTML = '<p class="method-note">The chart builder could not be loaded. Reload the page to try again.</p>';
+    }
+  });
+}
+
+// ── Mobile navigation ───────────────────────────────────────
+// Below the tablet breakpoint the primary nav collapses behind this button.
+// Without it the site had no navigation at all on a phone.
+function setupNavToggle() {
+  const btn = document.getElementById('nav-toggle');
+  const links = document.getElementById('nav-links');
+  if (!btn || !links) return;
+
+  const setOpen = open => {
+    links.classList.toggle('is-open', open);
+    btn.setAttribute('aria-expanded', String(open));
+    btn.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
+  };
+
+  btn.addEventListener('click', () => setOpen(!links.classList.contains('is-open')));
+  // Any choice inside the menu closes it, including the language and theme
+  // buttons — leaving it open would cover the thing the user just asked for.
+  links.addEventListener('click', e => {
+    if (e.target.closest('a, button')) setOpen(false);
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && links.classList.contains('is-open')) { setOpen(false); btn.focus(); }
+  });
+}
+
+// ── Methodology page ────────────────────────────────────────
+// Definitions and caveats are part of the data, not an afterthought: a figure
+// a reader cannot interrogate is a figure they are right not to trust.
+let methodologyRendered = false;
+
+async function renderMethodology() {
+  const box = document.getElementById('methodology-body');
+  if (!box || methodologyRendered) return;
+  methodologyRendered = true;
+
+  const base = import.meta.env.BASE_URL || '/';
+  let manifest = null;
+  try {
+    const res = await fetch(`${base}data/manifest.json`);
+    if (res.ok) manifest = await res.json();
+  } catch { /* the page still renders without it */ }
+
+  const esc = v => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const rows = (manifest?.datasets || []).map(d => `
+    <tr>
+      <td data-label="Dataset">${esc(d.title)}</td>
+      <td data-label="Source">${esc(d.source)}</td>
+      <td class="num" data-label="Rows">${d.rows ? Number(d.rows).toLocaleString('en-IN') : '—'}</td>
+      <td data-label="File updated">${esc(d.updated || '—')}</td>
+      <td data-label="Licence">${esc(d.licence || '—')}</td>
+    </tr>`).join('');
+
+  const capabilityRows = STATES.map(st => {
+    const c = st.capabilities;
+    const mark = on => on ? '<span class="cap-yes">Yes</span>' : '<span class="cap-no">Not published</span>';
+    return `<tr>
+      <td data-label="State">${esc(st.nameEn)}</td>
+      <td data-label="Allocation">${mark(c.allocation)}</td>
+      <td data-label="Expenditure">${mark(c.spend)}</td>
+      <td data-label="Assembly activeness">${mark(c.activeness)}</td>
+      <td data-label="Affidavits">${mark(c.affidavits)}</td>
+    </tr>`;
+  }).join('');
+
+  box.innerHTML = `
+    <p class="method-lede">
+      Every number here is copied from a government portal and nothing is modelled or
+      estimated. Where a state does not publish a figure, this portal shows
+      &ldquo;&mdash;&rdquo; rather than a substitute. Missing data is never treated as a
+      good score.
+    </p>
+
+    <h2>What the money words mean</h2>
+    <dl class="method-dl">
+      <dt>Allocated</dt><dd>What the state budgeted to the member for that financial year. Entitlement, not cash in hand.</dd>
+      <dt>Opening balance</dt><dd>Unspent money carried in from the previous year. Allocated + opening is what is actually available.</dd>
+      <dt>Sanctioned</dt><dd>Works approved by the district authority. An approval, not a payment.</dd>
+      <dt>Expenditure (spent)</dt><dd>Money actually paid out against those works. Only some states publish this.</dd>
+      <dt>Committed</dt><dd>Money promised to sanctioned work that has not yet been paid.</dd>
+      <dt>Remaining balance</dt><dd>Available funds less what has been spent or committed.</dd>
+      <dt>Utilisation %</dt><dd>Expenditure &divide; allocated, for the years shown. Computed only where a state publishes expenditure; otherwise &ldquo;&mdash;&rdquo;.</dd>
+    </dl>
+
+    <h2>What each state actually publishes</h2>
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead><tr><th scope="col">State</th><th scope="col">Allocation</th><th scope="col">Expenditure</th><th scope="col">Assembly activeness</th><th scope="col">Affidavits</th></tr></thead>
+        <tbody>${capabilityRows}</tbody>
+      </table>
+    </div>
+    <p class="method-note">
+      Rajasthan's portal publishes financial sanction but never expenditure, so this
+      portal does not report Rajasthan spending. Odisha publishes only what an MLA
+      <em>recommended</em> per work, which is why its column is labelled Recommended.
+      Reading a sanction as money spent is the single most common error in reporting on
+      these schemes.
+    </p>
+
+    <h2>Datasets on this page</h2>
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead><tr><th scope="col">Dataset</th><th scope="col">Source</th><th scope="col" class="num">Rows</th><th scope="col">File updated</th><th scope="col">Licence</th></tr></thead>
+        <tbody>${rows || '<tr><td colspan="5">Manifest not available.</td></tr>'}</tbody>
+      </table>
+    </div>
+    <p class="method-note">
+      &ldquo;File updated&rdquo; is when this repository's copy last changed, which is the
+      closest honest proxy for when the source was read. It is not the date the
+      government portal itself was updated.
+    </p>
+
+    <h2>Known limits</h2>
+    <ul class="method-list">
+      <li>Only three states publish MLA-LAD data in a scrapable form. Most publish an allocation figure and nothing else.</li>
+      <li>Names are matched across portals by constituency and transliterated name. Two members sharing a name in different seats are kept apart by seat number, but a mismatch is still possible &mdash; please report one.</li>
+      <li>Affidavit figures are self-declared by candidates at nomination and are not audited.</li>
+      <li>A pending criminal case is an allegation, not a conviction.</li>
+      <li>Assembly activeness counts questions asked. It measures participation, not quality.</li>
+    </ul>
+
+    <h2>Found an error?</h2>
+    <p>
+      Open an issue at
+      <a href="https://github.com/pratap1997/mp-mla-lad-fundn/issues" target="_blank" rel="noopener noreferrer">github.com/pratap1997/mp-mla-lad-fundn</a>
+      with the member, the figure and what you believe is correct. Corrections to the
+      source portals are made by the authorities who publish them; this portal mirrors
+      what they publish.
+    </p>
+  `;
+}
+
 
 /**
  * MyNeta rows for the current scope: the selected state, or the Lok Sabha.
@@ -1452,6 +1777,12 @@ function findVidhanMatch(rawName, myneta) {
  * state is active.
  */
 function openProfileModal(constKey, scope) {
+  const stateSlug = scope === 'LS' ? LS_SLUG : slugify(activeStateName);
+  navigate(seatRoute(stateSlug, constKey));
+}
+
+/** Fill the member page for a constituency. See openProfileModal for `scope`. */
+function renderMemberProfile(constKey, scope) {
   const norm = normConst;
   const target = norm(constKey);
   const isLS = scope === 'LS';
@@ -1724,11 +2055,28 @@ function initIndiaMap() {
     maxZoom: 12,
     zoomSnap: 0.25,
     attributionControl: true,
-  }).fitBounds([[6.8, 68.2], [36.8, 97.4]]);
+    // A full-width map that eats the wheel traps the reader: scrolling the
+    // page over it zoomed the map instead of moving on. Zoom turns on only
+    // once the reader has clicked into the map, and off again when they leave.
+    scrollWheelZoom: false,
+  }).fitBounds(INDIA_VIEW);
   indiaMap.attributionControl.setPrefix('');
   indiaMap.attributionControl.addAttribution('Boundaries: DataMeet &amp; 2024 Maps Supplement');
   indiaLayerGroup = L.layerGroup().addTo(indiaMap);
   indiaHighlightLayer = L.layerGroup().addTo(indiaMap);
+
+  indiaMap.on('click focus', () => indiaMap.scrollWheelZoom.enable());
+  indiaMap.on('mouseout blur', () => indiaMap.scrollWheelZoom.disable());
+
+  // Track whether the reader has moved the map themselves. Until they have, a
+  // resize refits India rather than leaving a phone on an arbitrary crop.
+  indiaMap.on('zoomstart dragstart', () => { indiaMapTouched = true; });
+  if (typeof ResizeObserver !== 'undefined') {
+    new ResizeObserver(debounce(() => {
+      indiaMap.invalidateSize();
+      if (!indiaMapTouched) indiaMap.fitBounds(INDIA_VIEW);
+    }, 150)).observe(el);
+  }
 }
 
 async function updateIndiaMap() {

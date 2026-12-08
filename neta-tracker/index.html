@@ -5,6 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Neta Tracker: Open MLA &amp; MP LAD Fund Portal</title>
   <meta name="description" content="Track India's MLAs and MPs: Local Area Development fund spending where it is published, plus affidavits and assembly activeness for every state. Open-source, bilingual civic data portal." />
+  <link rel="canonical" href="https://pratap1997.github.io/mp-mla-lad-fundn/" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Neta Tracker" />
+  <meta property="og:title" content="Neta Tracker: Open MLA &amp; MP LAD Fund Portal" />
+  <meta property="og:description" content="Local Area Development fund spending, affidavits and assembly activeness for India's MLAs and MPs." />
+  <meta property="og:url" content="https://pratap1997.github.io/mp-mla-lad-fundn/" />
+  <meta name="twitter:card" content="summary_large_image" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Devanagari:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
@@ -21,12 +28,16 @@
           </svg>
           <span class="logo-text" data-i18n="brand">Neta Tracker</span>
         </a>
-        <nav class="nav-links" aria-label="Primary">
+        <button type="button" id="nav-toggle" class="nav-toggle" aria-expanded="false" aria-controls="nav-links" aria-label="Open menu">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+        </button>
+        <nav class="nav-links" id="nav-links" aria-label="Primary">
           <a href="#india-explorer" class="nav-link" data-i18n="navMap">India Map</a>
           <a href="#mla-data" class="nav-link" data-i18n="navMlas">State Funds</a>
           <a href="#charts" class="nav-link" data-i18n="navCharts">Charts</a>
           <a href="#activeness" class="nav-link" data-i18n="navActiveness">Activeness</a>
           <a href="#profiles" class="nav-link" data-i18n="navProfiles">Directory</a>
+          <a href="#/methodology" class="nav-link" data-i18n="navMethod">Methodology</a>
           <button type="button" id="lang-toggle" class="lang-toggle" aria-label="Switch language">
             <span id="lang-label">हिंदी</span>
           </button>
@@ -76,16 +87,20 @@
               <span class="stat-label" data-i18n="statSpent">Total Spent</span>
             </div>
             <div class="stat-divider" aria-hidden="true"></div>
-            <div class="stat-item">
-              <span class="stat-num" id="stat-works">1,45,195</span>
-              <span class="stat-label" data-i18n="statWorks">Works Sanctioned</span>
+            <div class="stat-item stat-item--flag">
+              <span class="stat-num" id="stat-unspent">&mdash;</span>
+              <span class="stat-label" data-i18n="statUnspent">Allocated but unspent</span>
             </div>
             <div class="stat-divider" aria-hidden="true"></div>
             <div class="stat-item">
-              <span class="stat-num" id="stat-years">4</span>
-              <span class="stat-label" data-i18n="statYears">Financial Years</span>
+              <span class="stat-num" id="stat-util">&mdash;</span>
+              <span class="stat-label" data-i18n="statUtil">Funds used</span>
             </div>
           </div>
+          <p class="hero-meta">
+            <span id="hero-coverage">&nbsp;</span>
+            <a href="#/methodology" class="hero-meta-link" data-i18n="heroMethodLink">How these figures are defined</a>
+          </p>
         </div>
       </section>
 
@@ -374,6 +389,36 @@
 
     </main>
 
+    <section id="member-view" class="member-view" hidden aria-labelledby="member-title">
+      <div class="container">
+        <div class="member-bar">
+          <button type="button" id="member-back" class="member-back">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+            <span data-i18n="memberBack">Back</span>
+          </button>
+          <div class="member-actions">
+            <button type="button" id="member-share" class="member-share" data-i18n="memberShare">Copy link</button>
+            <button type="button" id="member-print" class="member-share member-share--ghost" data-i18n="memberPrint">Print</button>
+          </div>
+        </div>
+        <h1 id="member-title" class="member-title" tabindex="-1">MLA Details</h1>
+        <div id="member-body" class="modal-body"></div>
+      </div>
+    </section>
+
+    <section id="methodology-view" class="member-view" hidden aria-labelledby="method-title">
+      <div class="container">
+        <div class="member-bar">
+          <button type="button" id="method-back" class="member-back">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+            <span data-i18n="memberBack">Back</span>
+          </button>
+        </div>
+        <h1 id="method-title" class="member-title" tabindex="-1" data-i18n="methodTitle">Methodology, sources and caveats</h1>
+        <div id="methodology-body" class="method-body"></div>
+      </div>
+    </section>
+
     <footer class="footer">
       <div class="container footer-inner">
         <div class="footer-brand">
@@ -398,21 +443,12 @@
 
         <div class="footer-links">
           <a href="https://github.com/pratap1997/mp-mla-lad-fundn" target="_blank" rel="noopener noreferrer">GitHub</a>
-          <span class="footer-copy">&copy; 2024 Neta Tracker. Data from public government portals.</span>
+          <a href="#/methodology" data-i18n="navMethod">Methodology</a>
+          <a href="https://github.com/pratap1997/mp-mla-lad-fundn/issues" target="_blank" rel="noopener noreferrer">Report an error</a>
+          <span class="footer-copy">&copy; <span id="footer-year">2026</span> Neta Tracker. Data from public government portals.</span>
         </div>
       </div>
     </footer>
-  </div>
-
-  <div id="mla-modal" class="modal" hidden aria-modal="true" role="dialog" aria-labelledby="modal-title">
-    <div class="modal-backdrop" id="modal-backdrop"></div>
-    <div class="modal-dialog">
-      <div class="modal-head">
-        <h3 id="modal-title">MLA Details</h3>
-        <button type="button" id="modal-close" class="modal-close" aria-label="Close profile">&times;</button>
-      </div>
-      <div id="modal-body" class="modal-body"></div>
-    </div>
   </div>
 
   <button type="button" id="rag-fab" class="rag-fab" aria-expanded="false" aria-controls="rag-drawer" aria-label="Ask the civic data assistant">

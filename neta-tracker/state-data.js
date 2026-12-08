@@ -33,7 +33,10 @@ import { ladAcKey, acKeyFromEnglish } from './lad-join.js';
  * @property {Object}  raw              The original row, for CSV export
  */
 
-const GITHUB_RAW = 'https://raw.githubusercontent.com/pratap1997/mp-mla-lad-fundn/main';
+// Every dataset is served from this site's own public/data/. Fetching the fund
+// CSVs from raw.githubusercontent.com used to put a rate-limited third party on
+// the critical path of the first paint; a copy in public/data/ is cached by the
+// same CDN as the rest of the page.
 
 /** Strips the leading serial number UP puts in front of names. */
 function stripSerial(raw) {
@@ -161,7 +164,8 @@ export const STATES = [
     seats: 403,
     mapCenter: [26.85, 80.9],
     mapZoom: 7,
-    fundUrl: `${GITHUB_RAW}/UP_MLA_LAD_Fund_YearWise.csv`,
+    fundUrl: 'data/UP_MLA_LAD_Fund_YearWise.csv',
+    fundUrlIsLocal: true,
     adapt: adaptUP,
     years: ['2023-24', '2024-25', '2025-26', '2026-27'],
     houses: ['Vidhan Sabha', 'Vidhan Parishad'],
@@ -187,7 +191,8 @@ export const STATES = [
     seats: 200,
     mapCenter: [26.9, 73.8],
     mapZoom: 7,
-    fundUrl: `${GITHUB_RAW}/Rajasthan_RDPRWMS/MLA_LAD_Rajasthan_YearWise.csv`,
+    fundUrl: 'data/MLA_LAD_Rajasthan_YearWise.csv',
+    fundUrlIsLocal: true,
     adapt: adaptRAJ,
     years: [],              // derived from the data; the portal spans 13 years
     houses: [],

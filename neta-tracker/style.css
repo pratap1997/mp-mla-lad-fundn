@@ -133,6 +133,7 @@ h1, h2, h3 { text-wrap: balance; }
   border-bottom: 1px solid var(--color-border);
 }
 .nav-inner {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1169,7 +1170,6 @@ h1, h2, h3 { text-wrap: balance; }
 @media (max-width: 820px) {
   .charts-grid, .ranking-grid { grid-template-columns: 1fr; }
   .chart-panel--wide { grid-column: span 1; }
-  .nav-links .nav-link:not(.nav-link--github) { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
@@ -1423,13 +1423,8 @@ html { scroll-padding-top: calc(var(--nav-h) + 12px); }
     padding-top: .4rem;
     padding-bottom: .4rem;
   }
-  .nav-links { flex-wrap: nowrap; gap: .35rem; }
   .logo { font-size: .95rem; gap: .4rem; min-width: 0; }
   .logo-text { white-space: nowrap; }
-
-  /* Keep the icon, drop the word: the link keeps its accessible name. */
-  .nav-link--github { padding: .45rem .55rem; font-size: 0; gap: 0; }
-  .nav-link--github svg { width: 17px; height: 17px; }
 
   .lang-toggle, .theme-toggle { min-height: 36px; }
 
@@ -1437,3 +1432,155 @@ html { scroll-padding-top: calc(var(--nav-h) + 12px); }
   .rag-fab { padding: .6rem .8rem; font-size: 0; gap: 0; border-radius: 50%; }
   .rag-fab svg { width: 20px; height: 20px; }
 }
+
+
+/* ── MOBILE NAVIGATION ─────────────────────────────────────────────────────
+   Below 820px the primary links used to be set to display:none with nothing
+   put in their place, which left a phone with no navigation at all. They now
+   collapse into a panel behind the menu button. */
+.nav-toggle {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-text-primary);
+  cursor: pointer;
+}
+.nav-toggle:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+
+@media (max-width: 820px) {
+  .nav-toggle { display: inline-flex; }
+
+  .nav-links {
+    display: none;
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    z-index: 120;
+    flex-direction: column;
+    align-items: stretch;
+    gap: .15rem;
+    padding: .5rem clamp(1rem, 4vw, 2rem) 1rem;
+    background: var(--color-surface);
+    border-bottom: 1px solid var(--color-border);
+    box-shadow: var(--shadow-md);
+  }
+  .nav-links.is-open { display: flex; }
+
+  /* Touch targets, not desktop chips. */
+  .nav-link {
+    padding: .8rem .6rem;
+    font-size: .98rem;
+    border-bottom: 1px solid var(--color-border);
+  }
+  .nav-link--github { justify-content: flex-start; border-bottom: 0; margin-top: .5rem; }
+  .nav-links .lang-toggle,
+  .nav-links .theme-toggle { align-self: flex-start; margin-top: .5rem; }
+}
+
+/* ── MEMBER PAGE & METHODOLOGY PAGE ────────────────────────────────────────
+   Both were dialogs or nothing at all. As routed pages they can be shared,
+   bookmarked, printed and read by a search engine. */
+.member-view {
+  padding: clamp(1.25rem, 4vw, 2.5rem) 0 4rem;
+}
+.member-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  margin-bottom: 1rem;
+}
+.member-back {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  padding: .55rem .9rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-text-primary);
+  font-family: inherit;
+  font-size: .88rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.member-back:hover { background: var(--color-row-hover); }
+.member-back:focus-visible,
+.member-share:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+.member-actions { display: inline-flex; gap: .5rem; }
+.member-share {
+  padding: .55rem .9rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-solid-btn-bg);
+  color: var(--color-white);
+  font-family: inherit;
+  font-size: .85rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+.member-share:hover { background: var(--color-primary-dark); }
+.member-share--ghost {
+  background: var(--color-surface);
+  color: var(--color-text-primary);
+}
+.member-share--ghost:hover { background: var(--color-row-hover); }
+.member-title {
+  margin: 0 0 1.25rem;
+  font-size: clamp(1.5rem, 4vw, 2.1rem);
+  line-height: 1.2;
+}
+.member-title:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 4px; }
+
+.method-body { max-width: 72ch; }
+.method-body h2 {
+  margin: 2.25rem 0 .75rem;
+  font-size: 1.2rem;
+}
+.method-body p, .method-body li { line-height: 1.65; }
+.method-lede {
+  font-size: 1.05rem;
+  padding: 1rem 1.15rem;
+  border-left: 3px solid var(--color-primary);
+  background: var(--color-row-hover);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+}
+.method-note {
+  font-size: .88rem;
+  color: var(--color-text-muted);
+}
+.method-list { padding-left: 1.2rem; }
+.method-list li { margin-bottom: .5rem; }
+.method-dl { margin: 0; }
+.method-dl dt { font-weight: 700; margin-top: .85rem; }
+.method-dl dd { margin: .2rem 0 0; color: var(--color-text-secondary); line-height: 1.6; }
+.method-body .table-wrap { max-width: none; }
+.cap-yes { color: #059669; font-weight: 650; }
+.cap-no { color: var(--color-text-muted); }
+
+/* The member page is a document; print it as one. */
+@media print {
+  .nav, .footer, .member-bar, .rag-fab, .rag-drawer { display: none !important; }
+  .member-view { padding: 0; }
+}
+
+/* The hero's two judgement figures: unused money, and the share that was used. */
+.stat-item--flag .stat-num { color: var(--color-accent, #f97316); }
+.hero-meta {
+  margin: 1rem 0 0;
+  font-size: .85rem;
+  opacity: .85;
+}
+.hero-meta-link {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.hero-meta-link:hover { opacity: 1; }

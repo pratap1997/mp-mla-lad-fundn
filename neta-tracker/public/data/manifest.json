@@ -1,0 +1,168 @@
+{
+  "generated": "2026-12-07",
+  "note": "\"updated\" is when this repository's copy of the file last changed, not when the source portal was updated.",
+  "datasets": [
+    {
+      "file": "MLA_LAD_Odisha_Summary.csv",
+      "title": "Odisha MLALADS per-seat summary",
+      "source": "mlalads.odisha.gov.in",
+      "licence": "Government of India / state portal (public record)",
+      "rows": 211,
+      "bytes": 13996,
+      "updated": "2026-12-03"
+    },
+    {
+      "file": "MLA_LAD_Rajasthan_YearWise.csv",
+      "title": "Rajasthan MLA-LAD year-wise funds",
+      "source": "rdprwms.rajasthan.gov.in",
+      "licence": "Government of India / state portal (public record)",
+      "rows": 2600,
+      "bytes": 374824,
+      "updated": "2026-12-07"
+    },
+    {
+      "file": "MyNeta_AllStates_MLAs.csv",
+      "title": "Affidavits: sitting MLAs",
+      "source": "myneta.info",
+      "licence": "ADR / MyNeta",
+      "rows": 3734,
+      "bytes": 682050,
+      "updated": "2026-12-03"
+    },
+    {
+      "file": "MyNeta_LokSabha_2019.csv",
+      "title": "Affidavits: Lok Sabha 2019",
+      "source": "myneta.info",
+      "licence": "ADR / MyNeta",
+      "rows": 498,
+      "bytes": 76245,
+      "updated": "2026-12-01"
+    },
+    {
+      "file": "MyNeta_LokSabha_2024.csv",
+      "title": "Affidavits: Lok Sabha 2024",
+      "source": "myneta.info",
+      "licence": "ADR / MyNeta",
+      "rows": 486,
+      "bytes": 75922,
+      "updated": "2026-11-26"
+    },
+    {
+      "file": "MyNeta_Rajasthan_2018.csv",
+      "title": "Affidavits: Rajasthan 2018",
+      "source": "myneta.info",
+      "licence": "ADR / MyNeta",
+      "rows": 186,
+      "bytes": 27630,
+      "updated": "2026-12-01"
+    },
+    {
+      "file": "MyNeta_Rajasthan_2023.csv",
+      "title": "Affidavits: Rajasthan 2023",
+      "source": "myneta.info",
+      "licence": "ADR / MyNeta",
+      "rows": 187,
+      "bytes": 27813,
+      "updated": "2026-11-26"
+    },
+    {
+      "file": "MyNeta_UP_2017.csv",
+      "title": "Affidavits: UP 2017",
+      "source": "myneta.info",
+      "licence": "ADR / MyNeta",
+      "rows": 382,
+      "bytes": 56343,
+      "updated": "2026-12-01"
+    },
+    {
+      "file": "MyNeta_UP_2022.csv",
+      "title": "Affidavits: UP 2022",
+      "source": "myneta.info",
+      "licence": "ADR / MyNeta",
+      "rows": 369,
+      "bytes": 54938,
+      "updated": "2026-11-26"
+    },
+    {
+      "file": "NeVA_AllStates_Members.csv",
+      "title": "NeVA members, 19 houses",
+      "source": "neva.gov.in",
+      "licence": "Government of India / state portal (public record)",
+      "rows": 2274,
+      "bytes": 821206,
+      "updated": "2026-12-03"
+    },
+    {
+      "file": "Neta_Social_Links.csv",
+      "title": "Official social accounts",
+      "source": "Wikidata / official handles",
+      "licence": "CC0 / public",
+      "rows": 294,
+      "bytes": 34823,
+      "updated": "2026-12-01"
+    },
+    {
+      "file": "PRS_LokSabha_18_Activeness.csv",
+      "title": "Lok Sabha activeness",
+      "source": "prsindia.org",
+      "licence": "PRS Legislative Research",
+      "rows": 544,
+      "bytes": 78044,
+      "updated": "2026-11-30"
+    },
+    {
+      "file": "Sansad_LokSabha_18_MPs.csv",
+      "title": "Lok Sabha members (18th)",
+      "source": "sansad.in",
+      "licence": "Government of India / state portal (public record)",
+      "rows": 545,
+      "bytes": 348434,
+      "updated": "2026-11-30"
+    },
+    {
+      "file": "UP_MLA_LAD_Fund_YearWise.csv",
+      "title": "UP MLA-LAD year-wise funds",
+      "source": "mlaladsup.in",
+      "licence": "Government of India / state portal (public record)",
+      "rows": 2001,
+      "bytes": 432200,
+      "updated": "2026-12-07"
+    },
+    {
+      "file": "UP_NeVA_Member_Activeness.csv",
+      "title": "UP assembly activeness",
+      "source": "upvs.neva.gov.in",
+      "licence": "Government of India / state portal (public record)",
+      "rows": 396,
+      "bytes": 251966,
+      "updated": "2026-11-30"
+    },
+    {
+      "file": "UP_NeVA_Questions_18.csv",
+      "title": "UP assembly questions (18th)",
+      "source": "upvs.neva.gov.in",
+      "licence": "Government of India / state portal (public record)",
+      "rows": 10004,
+      "bytes": 3789021,
+      "updated": "2026-11-30"
+    },
+    {
+      "file": "UP_VidhanSabha_18_MLAs.csv",
+      "title": "UP Vidhan Sabha roster (18th)",
+      "source": "upvs.neva.gov.in",
+      "licence": "Government of India / state portal (public record)",
+      "rows": 396,
+      "bytes": 163672,
+      "updated": "2026-11-26"
+    },
+    {
+      "file": "Wikipedia_Neta_Bios.csv",
+      "title": "Biographies",
+      "source": "en.wikipedia.org",
+      "licence": "CC BY-SA 4.0",
+      "rows": 642,
+      "bytes": 437052,
+      "updated": "2026-12-03"
+    }
+  ]
+}

@@ -30,7 +30,13 @@ registry entry — see [`neta-tracker/ADDING_A_STATE.md`](neta-tracker/ADDING_A_
 ```
 npm install && npm run dev      # local preview
 npm run check:states            # validate adapters, seat keys and totals
+npm run build:manifest          # refresh public/data/manifest.json after a scrape
 ```
+
+Every view has an address: `#/state/<slug>`, `#/seat/<slug>/<seat-key>` for one member,
+and `#/methodology` for the definitions, per-state coverage and dataset manifest. Datasets
+the portal serves live in `neta-tracker/public/data/`; `manifest.json` records each one's
+source, licence, row count and file date, and the methodology page renders it.
 
 ## Scripts
 
